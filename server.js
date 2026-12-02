@@ -678,7 +678,7 @@ app.post('/api/sales-activity/brief', auth.requireAdmin, async (req, res) => {
 app.post('/api/sales-activity/verify', (req, res) => {
     if (!salesActivity.checkKey(req.get('x-hub-key'))) return res.status(401).json({ ok: false });
     const b = req.body || {};
-    res.json({ ok: b.kind === 'brief' ? salesActivity.isPendingBrief(b.day) : true });
+    res.json({ ok: b.kind === 'brief' ? salesActivity.isPendingBrief(b.day) : b.kind === 'morning' ? morningBrief.isPending(b.day) : true });
 });
 if (client) salesActivity.start();
 
@@ -1769,5 +1769,41 @@ app.get('/api/press', requireAuth, async (req, res) => {
     res.status(504).json({ error: `Could not reach 4G Press: ${e.message}` });
   }
 });
+
+// ---------------------------------------------------------------------------
+// Morning briefing (USA, Spain, LATAM): at 07:00 New York, yesterday's leads,
+// quality (Good / Very Good, Spain's Strong feedback), enrollments and ad spend
+// (yesterday + month to date, from 4Geeks Center) posted to Slack via n8n.
+// lib/pipeline/morning-brief.js
+async function centerAdSpend(region, from, to) {
+  if (!CENTER_ADS_API_KEY) throw new Error('CENTER_ADS_API_KEY is not set');
+  const code = REGION_TO_CENTER[region] || 'US';
+  const url = new URL(CENTER_ADS_URL);
+  url.searchParams.set('region', code);
+  url.searchParams.set('start_date', from);
+  url.searchParams.set('end_date', to);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const r = await fetch(url.toString(), { headers: { 'X-Api-Key': CENTER_ADS_API_KEY, Accept: 'application/json' }, signal: controller.signal });
+    if (!r.ok) throw new Error(`4Geeks Center answered ${r.status}`);
+    const data = normalizeCenterAds(await r.json(), code);
+    return { currency: data.currency, total: data.summary.spend || 0, daily: data.daily };
+  } finally { clearTimeout(timer); }
+}
+const { createMorningBrief } = require('./lib/pipeline/morning-brief');
+const morningBrief = createMorningBrief({
+  store: createPipelineStore(), getRecords: () => cache.records, getEnrollments: () => enrollments.get(),
+  spainOffers: async (day) => (await salesActivity.report({ from: day, to: day })).total.offers,
+  adSpend: centerAdSpend,
+});
+// Preview (send: false, default) or send now (admins) the morning briefing of a day (default yesterday).
+app.post('/api/morning-brief', auth.requireAdmin, async (req, res) => {
+  if (!cache.records) return res.status(503).json({ error: 'Data still loading', loading: true });
+  const b = req.body || {};
+  try { res.json(await morningBrief.brief(isDay(b.day) ? b.day : undefined, { send: !!b.send })); } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.get('/api/morning-brief/status', auth.requireAdmin, (req, res) => res.json(morningBrief.status()));
+if (client) morningBrief.start();
 
 app.listen(PORT, () => console.log(`4Geeks AC dashboard listening on :${PORT}`));
