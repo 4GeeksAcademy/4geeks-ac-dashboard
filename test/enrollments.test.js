@@ -138,3 +138,27 @@ test('USA sheet feed parsing', async () => {
   assert.equal(program('AIE'), 'AI Engineering');
   await assert.rejects(fetchUsaSheet({ url: 'http://feed', key: 'bad', fetchImpl: async () => ({ ok: true, text: async () => '' }) }), /empty body/);
 });
+
+test('USA sheet: rows written by the n8n won sync land in the AC won month, once, at the right price', async () => {
+  const body = JSON.stringify([
+    // won in AC on Dec 1 (CONV TIME), team DATE is an old record date
+    { row_number: 129, col_1: '', EMAIL: 'analucia@x.com', SOURCE: 'google', CAMPAIGN: '22870679665', CREATED: '2026-12-01T14:11:36-06:00', LOCATION: 'downtown-miami', PROGRAM: 'ai-engineering', 'CONV TIME': '2026-12-01 20:11:36', 'ENR PLAN': '', 'TICKET AMT': '', DATE: '2026-02-08 9:39:15' },
+    // written twice by the sync (first without the AC won time) + a placeholder row
+    { row_number: 117, col_1: '', EMAIL: 'bonnie@x.com', SOURCE: 'fb', CREATED: '2026-11-08T15:39:32-06:00', LOCATION: 'losangeles-usa', PROGRAM: 'ai-engineering', 'CONV TIME': '', 'ENR PLAN': 'Regular Program', 'TICKET AMT': '$1,465,100.00', DATE: '2026-11-07 5:25:56' },
+    { row_number: 118, col_1: '', EMAIL: 'bonnie@x.com', SOURCE: 'fb', CREATED: '2026-11-08T16:36:24-06:00', LOCATION: 'losangeles-usa', PROGRAM: 'ai-engineering', 'CONV TIME': '2026-11-08 21:39:36', 'ENR PLAN': 'Regular Program', 'TICKET AMT': '$1,435,200.00', DATE: '2026-11-07 5:25:56' },
+    { row_number: 116, col_1: '', EMAIL: '7haus7@x.com', CAMPAIGN: 'datascience-ml', CONTENT: 'latam-pt-ds-12', CREATED: '11/19/2025', LOCATION: 'dallas-usa', PROGRAM: 'ai-engineering', DATE: '2026-10-29' },
+    { row_number: 118, col_1: '', EMAIL: '7haus7@x.com', SOURCE: 'ig', CREATED: '2026-11-08T15:33:43-06:00', LOCATION: 'dallas-usa', PROGRAM: 'ai-engineering', 'ENR PLAN': 'Regular Program', 'TICKET AMT': '$1,435,200.00', 'MONTHLY PMT': 'Lumion/Mia-Share', DATE: '2026-10-29 19:01:24' },
+    // a real second enrollment months later stays separate
+    { row_number: 36, col_1: '3/18/2026', EMAIL: 'ari@x.com', CREATED: '3/17/2026', PROGRAM: 'AIE', 'CONV TIME': '1', 'TICKET AMT': '$14,999.00' },
+    { row_number: 55, col_1: '5/13/2026', EMAIL: 'Ari@x.com ', CREATED: '2026-03-17 13:17:51', PROGRAM: 'ai-engineering', 'CONV TIME': '56', 'TICKET AMT': '$14,499.00' },
+  ]);
+  const rows = await fetchUsaSheet({ url: 'http://feed', fetchImpl: async () => ({ ok: true, text: async () => body }) });
+  const by = (e) => rows.filter((r) => r.email === e);
+  assert.equal(by('analucia@x.com')[0].converted, '2026-12-01');
+  assert.equal(by('bonnie@x.com').length, 1);
+  assert.equal(by('bonnie@x.com')[0].converted, '2026-11-08');
+  assert.equal(by('bonnie@x.com')[0].price, 14352);
+  assert.equal(by('7haus7@x.com').length, 1);
+  assert.deepEqual([by('7haus7@x.com')[0].converted, by('7haus7@x.com')[0].source, by('7haus7@x.com')[0].price, by('7haus7@x.com')[0].monthly], ['2026-10-29', 'instagram', 14352, null]);
+  assert.equal(by('ari@x.com').length, 2);
+});
