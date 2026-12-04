@@ -209,7 +209,7 @@ const FILTER_BY_KEY = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 const fVals = (f, r) => (f.vals ? f.vals(r) : (r[f.key] != null && r[f.key] !== '' ? [String(r[f.key])] : []));
 const fLabel = (f, v) => (f.label ? f.label(v) : v);
 
-const VIEWS = ['overview', 'enrollments', 'recommendations', 'compare', 'individual', 'ads', 'adsync', 'aifunnel', 'ai', 'press', 'events', 'social', 'studio', 'proposals', 'settings'];
+const VIEWS = ['overview', 'enrollments', 'recommendations', 'compare', 'individual', 'ads', 'adsync', 'aifunnel', 'ai', 'press', 'events', 'social', 'studio', 'b2b', 'proposals', 'settings'];
 const state = { view: 'overview', region: 'all', q: '', dateFrom: '', dateTo: '', preset: '', gran: 'auto', page: 1, sort: { field: 'date', dir: 'desc' }, groupBy: 'assignTo', aiScope: 'both', adsRegion: 'US', recUsePeriod: '0' };
 FILTERS.forEach((f) => { state[f.key] = []; });
 
@@ -363,6 +363,7 @@ const NAV = [
   { view: 'social', icon: 'social' },
   { view: 'studio', icon: 'palette' },
   { section: 'navSectionB2B' },
+  { view: 'b2b', icon: 'briefcase' },
   { view: 'proposals', icon: 'doc' },
 ];
 function buildNav() {
@@ -375,8 +376,8 @@ function buildNav() {
 }
 function go(view) {
   if (view === 'users') view = 'settings';
-  if (view === 'proposals') { delete $('#tab-proposals').dataset.ready; if (window.resetProposals) window.resetProposals(); }
-  if (view === 'events' || view === 'social' || view === 'studio') delete $('#tab-' + view).dataset.ready;
+  if (view === 'proposals') { delete $('#tab-proposals').dataset.ready; if (window.resetProposals && !window.__keepProposalRoute) window.resetProposals(); window.__keepProposalRoute = false; }
+  if (view === 'events' || view === 'social' || view === 'studio' || view === 'b2b') delete $('#tab-' + view).dataset.ready;
   state.view = view; state.page = 1;
   $$('#nav .sb-item, #btn-settings').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   buildFilterBar();
@@ -1276,6 +1277,12 @@ function renderAll(o = {}) {
   if (state.view === 'events' || state.view === 'social') {
     $('#filterbar').hidden = true; $('#active-chips').hidden = true;
     if (!el.dataset.ready) { el.dataset.ready = '1'; (state.view === 'events' ? window.renderEvents : window.renderSocial)(el); }
+    return;
+  }
+  // B2B Pipeline has its own toolbar and data (/api/b2b), not the AC lead filters.
+  if (state.view === 'b2b') {
+    $('#filterbar').hidden = true; $('#active-chips').hidden = true;
+    if (!el.dataset.ready) { el.dataset.ready = '1'; window.renderB2b(el); }
     return;
   }
   // Campaign Studio has its own toolbar; render once per visit so polling and edits aren't wiped.
