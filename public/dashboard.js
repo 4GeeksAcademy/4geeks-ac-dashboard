@@ -101,6 +101,8 @@ const I = { // inline icons (24px, stroke)
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
   social: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>',
   sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.8-.3-.9.3-1.7 1.2-1.7H17a4 4 0 0 0 4-4c0-5-4-10.5-9-10.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
 };
 const icon = (name) => `<span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[name] || ''}</svg></span>`;
 function paintIcons(root = document) { $$('[data-icon]', root).forEach((el) => { el.outerHTML = icon(el.dataset.icon); }); }
@@ -207,7 +209,7 @@ const FILTER_BY_KEY = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 const fVals = (f, r) => (f.vals ? f.vals(r) : (r[f.key] != null && r[f.key] !== '' ? [String(r[f.key])] : []));
 const fLabel = (f, v) => (f.label ? f.label(v) : v);
 
-const VIEWS = ['overview', 'enrollments', 'recommendations', 'compare', 'individual', 'ads', 'adsync', 'aifunnel', 'ai', 'press', 'events', 'social', 'proposals', 'settings'];
+const VIEWS = ['overview', 'enrollments', 'recommendations', 'compare', 'individual', 'ads', 'adsync', 'aifunnel', 'ai', 'press', 'events', 'social', 'studio', 'proposals', 'settings'];
 const state = { view: 'overview', region: 'all', q: '', dateFrom: '', dateTo: '', preset: '', gran: 'auto', page: 1, sort: { field: 'date', dir: 'desc' }, groupBy: 'assignTo', aiScope: 'both', adsRegion: 'US', recUsePeriod: '0' };
 FILTERS.forEach((f) => { state[f.key] = []; });
 
@@ -359,6 +361,7 @@ const NAV = [
   { section: 'navSectionContent' },
   { view: 'events', icon: 'calendar' },
   { view: 'social', icon: 'social' },
+  { view: 'studio', icon: 'palette' },
   { section: 'navSectionB2B' },
   { view: 'proposals', icon: 'doc' },
 ];
@@ -373,7 +376,7 @@ function buildNav() {
 function go(view) {
   if (view === 'users') view = 'settings';
   if (view === 'proposals') { delete $('#tab-proposals').dataset.ready; if (window.resetProposals) window.resetProposals(); }
-  if (view === 'events' || view === 'social') delete $('#tab-' + view).dataset.ready;
+  if (view === 'events' || view === 'social' || view === 'studio') delete $('#tab-' + view).dataset.ready;
   state.view = view; state.page = 1;
   $$('#nav .sb-item, #btn-settings').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   buildFilterBar();
@@ -1273,6 +1276,12 @@ function renderAll(o = {}) {
   if (state.view === 'events' || state.view === 'social') {
     $('#filterbar').hidden = true; $('#active-chips').hidden = true;
     if (!el.dataset.ready) { el.dataset.ready = '1'; (state.view === 'events' ? window.renderEvents : window.renderSocial)(el); }
+    return;
+  }
+  // Campaign Studio has its own toolbar; render once per visit so polling and edits aren't wiped.
+  if (state.view === 'studio') {
+    $('#filterbar').hidden = true; $('#active-chips').hidden = true;
+    if (!el.dataset.ready) { el.dataset.ready = '1'; window.renderStudio(el); }
     return;
   }
   // Render it once per visit: background lead refreshes must not wipe a half-filled intake.
