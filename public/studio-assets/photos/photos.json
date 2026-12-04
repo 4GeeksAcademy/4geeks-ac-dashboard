@@ -1,0 +1,12 @@
+[
+  {"id":"team-table-laptops","orientation":"landscape","focus":"60% 40%","tags":["group","students","laptops","collaboration","classroom"],"description":"Three students coding together at a table with laptops, one in a 4Geeks tee, bright office"},
+  {"id":"mug-conversation-window","orientation":"landscape","focus":"55% 40%","tags":["mentor","conversation","merch","mug","1-on-1"],"description":"Guy in a 4Geeks tee holding a 4Geeks mug, talking with someone by a big window with trees"},
+  {"id":"rooftop-headphones-smile","orientation":"landscape","focus":"65% 35%","tags":["smiling","happy","headphones","rooftop","plants","remote","solo"],"description":"Smiling bearded guy with headphones and a 4Geeks tee working on a laptop on a green rooftop"},
+  {"id":"student-portrait-woman","orientation":"portrait","focus":"50% 25%","tags":["portrait","student","woman","confident","graduate"],"description":"Portrait of a confident young woman in a 4Geeks tee, standing in the office, looking at camera"},
+  {"id":"focused-coder-headphones","orientation":"landscape","focus":"45% 40%","tags":["focused","coding","headphones","merch","cup","solo"],"description":"Curly-haired guy with headphones typing on a laptop, 4Geeks cup on the table, focused"},
+  {"id":"rooftop-laptop-mug-woman","orientation":"landscape","focus":"55% 40%","tags":["woman","laptop","rooftop","mug","merch","calm","remote","flexible"],"description":"Woman coding on a laptop at a rooftop terrace with a 4Geeks mug, city view behind"},
+  {"id":"sofa-laptop-cup-woman","orientation":"landscape","focus":"45% 35%","tags":["woman","smiling","laptop","merch","cup","happy","flexible"],"description":"Smiling blonde woman on a sofa with a MacBook holding a 4Geeks Academy cup"},
+  {"id":"campus-coding-group","orientation":"portrait","focus":"50% 45%","tags":["campus","madrid","group","laptops","community","event"],"description":"Student in a 4Geeks tee coding at a long table on campus with other students around (Madrid venue)"},
+  {"id":"sofa-trio-time-to-code","orientation":"landscape","focus":"50% 35%","tags":["group","team","community","smiling","fun","merch","friends"],"description":"Three people smiling on a sofa in 4geeksAcademy.com and TIME TO CODE tees, friendly and fun"},
+  {"id":"mentor-help-madrid","orientation":"portrait","focus":"40% 40%","tags":["mentor","help","support","campus","madrid","teaching"],"description":"Mentors helping a student at his laptop on campus, everyone in 4Geeks tees"}
+]

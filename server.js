@@ -444,7 +444,7 @@ app.use(express.json({ limit: '2mb' }));
 // lib/pii.js). Excluded: login, the dashboard's own users and Proposal Studio
 // (B2B documents that must carry the client's contact) and the Marketing Hub
 // (events + social content, no lead data).
-app.use('/api', redactJsonResponses({ exempt: /^\/api\/(login|me|users|proposals|proposal-library|proposal-archive|proposal-references|proposal-playbook|proposal-styles|proposal-brand|proposal-team-rules|hub)(\/|$)/ }));
+app.use('/api', redactJsonResponses({ exempt: /^\/api\/(login|me|users|proposals|proposal-library|proposal-archive|proposal-references|proposal-playbook|proposal-styles|proposal-brand|proposal-team-rules|hub|studio)(\/|$)/ }));
 
 // ---------------------------------------------------------------------------
 // Auth — one login per person, roles admin/editor (see lib/auth.js).
@@ -734,6 +734,9 @@ require('./lib/proposals/routes').mountProposals(app, requireAuth, proposalStore
 
 // Marketing Hub: Events tracker (Luma) + Social organic calendar.
 require('./lib/hub/routes').mountHub(app, requireAuth);
+
+// Campaign Studio — Claude-designed graphics, carousels, motion videos and footage edits (lib/studio/).
+require('./lib/studio/routes').mountStudio(app, requireAuth);
 
 
 app.get('/api/status', (req, res) => {
