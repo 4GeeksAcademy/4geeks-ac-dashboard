@@ -591,3 +591,5 @@ async function renderUsers(el) {
 window.renderUsers = renderUsers;
 window.renderProposals = renderProposals;
 window.resetProposals = () => { psState.route = 'list'; psState.id = null; };
+// Open one proposal from elsewhere in the Hub (e.g. the B2B Pipeline).
+window.openProposal = (id) => { psState.route = 'detail'; psState.id = id; window.__keepProposalRoute = true; go('proposals'); };

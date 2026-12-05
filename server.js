@@ -444,7 +444,7 @@ app.use(express.json({ limit: '2mb' }));
 // lib/pii.js). Excluded: login, the dashboard's own users and Proposal Studio
 // (B2B documents that must carry the client's contact) and the Marketing Hub
 // (events + social content, no lead data).
-app.use('/api', redactJsonResponses({ exempt: /^\/api\/(login|me|users|proposals|proposal-library|proposal-archive|proposal-references|proposal-playbook|proposal-styles|proposal-brand|proposal-team-rules|hub|studio)(\/|$)/ }));
+app.use('/api', redactJsonResponses({ exempt: /^\/api\/(login|me|users|proposals|proposal-library|proposal-archive|proposal-references|proposal-playbook|proposal-styles|proposal-brand|proposal-team-rules|hub|studio|b2b)(\/|$)/ }));
 
 // ---------------------------------------------------------------------------
 // Auth — one login per person, roles admin/editor (see lib/auth.js).
@@ -737,6 +737,10 @@ require('./lib/hub/routes').mountHub(app, requireAuth);
 
 // Campaign Studio — Claude-designed graphics, carousels, motion videos and footage edits (lib/studio/).
 require('./lib/studio/routes').mountStudio(app, requireAuth);
+
+// B2B Pipeline — every organization the outreach agent finds and contacts, from
+// first draft to profiles sent / proposal / won (lib/b2b/). The app is the source of truth.
+require('./lib/b2b/routes').mountB2b(app, requireAuth, { requireAdmin: auth.requireAdmin });
 
 
 app.get('/api/status', (req, res) => {
