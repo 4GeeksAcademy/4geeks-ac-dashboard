@@ -149,7 +149,7 @@ function rowsKey(rows) {
   for (const r of rows) { const x = String(r.id); for (let i = 0; i < x.length; i++) h = (h * 31 + x.charCodeAt(i)) | 0; }
   return `${state.region}|${rows.length}|${h}`;
 }
-let INTEL_TAB = (() => { try { return localStorage.getItem('intelTab') || 'sales'; } catch (e) { return 'sales'; } })();
+let INTEL_TAB = (() => { const u = new URLSearchParams(location.search).get('tab'); if (['sales', 'marketing', 'weekly'].includes(u)) return u; try { return localStorage.getItem('intelTab') || 'sales'; } catch (e) { return 'sales'; } })();
 
 const PI_DAY = 86400000;
 // fmtDate() keeps only the date part; these need the time too.
@@ -254,7 +254,7 @@ async function pipeMeta(pipelineId) {
 
 // ───────────────────────── page ─────────────────────────
 function intelTabsHtml() {
-  return `<div class="seg intel-tabs" id="intel-tabs"><button data-t="sales" class="${INTEL_TAB === 'sales' ? 'active' : ''}">${esc(t('in_sales'))}</button><button data-t="marketing" class="${INTEL_TAB === 'marketing' ? 'active' : ''}">${esc(t('in_marketing'))}</button></div>`;
+  return `<div class="seg intel-tabs" id="intel-tabs"><button data-t="sales" class="${INTEL_TAB === 'sales' ? 'active' : ''}">${esc(t('in_sales'))}</button><button data-t="marketing" class="${INTEL_TAB === 'marketing' ? 'active' : ''}">${esc(t('in_marketing'))}</button><button data-t="weekly" class="${INTEL_TAB === 'weekly' ? 'active' : ''}">${esc(t('in_weekly'))}</button></div>`;
 }
 function bindIntelTabs(el) {
   $$('#intel-tabs button', el).forEach((b) => b.addEventListener('click', () => {
@@ -269,6 +269,11 @@ function renderRecommendations(o = {}) {
     el.innerHTML = `${intelTabsHtml()}<div id="mk-root"></div>`;
     bindIntelTabs(el);
     return window.renderMarketingIntel($('#mk-root', el));
+  }
+  if (INTEL_TAB === 'weekly' && window.renderWeeklyReport) {
+    el.innerHTML = `${intelTabsHtml()}<div id="wr-root"></div>`;
+    bindIntelTabs(el);
+    return window.renderWeeklyReport($('#wr-root', el));
   }
   const usePeriod = state.recUsePeriod === '1';
   const rows = ALL.filter((r) => match(r, { skipDate: !usePeriod }));

@@ -1819,13 +1819,14 @@ if (client) morningBrief.start();
 // Weekly lead quality & behavior report (USA, Spain, LATAM): Mondays 08:00
 // New York, the week that just ended. Saved, posted to #lali-requests (same n8n
 // workflow as the morning briefing) and emailed via Brevo. Opened in the Hub at
-// /weekly-report.html?week=YYYY-MM-DD. lib/pipeline/weekly-report.js
+// Intelligence → Weekly report. lib/pipeline/weekly-report.js
 // ---------------------------------------------------------------------------
 const { createWeeklyReport } = require('./lib/pipeline/weekly-report');
 const weeklyReport = createWeeklyReport({
   store: createPipelineStore(), getRecords: () => cache.records, getEnrollments: () => enrollments.get(),
   scores: scoreJourneys, intel: pipelineIntel,
   spainActivity: ({ from, to }) => salesActivity.report({ from, to }),
+  callClaude: process.env.ANTHROPIC_API_KEY ? (args) => callClaude(args) : null,
 });
 // The saved report of a week (default: the latest), as HTML for the page; built on the fly if not saved yet.
 app.get('/api/weekly-report', requireAuth, async (req, res) => {
@@ -1849,6 +1850,11 @@ app.post('/api/weekly-report', auth.requireAdmin, async (req, res) => {
     const rep = await weeklyReport.build(isDay(b.week) ? b.week : undefined);
     res.json({ week: rep.week, slack: weeklyReport.slackText(rep), findings: rep.findings });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+// Questions about a week's report, answered by Claude from the saved report + the open leads behind its lists.
+app.post('/api/weekly-report/ask', requireAuth, async (req, res) => {
+  const b = req.body || {};
+  try { res.json(await weeklyReport.ask({ week: isDay(b.week) ? b.week : undefined, question: b.question, history: b.history })); } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 app.get('/api/weekly-report/status', auth.requireAdmin, (req, res) => res.json(weeklyReport.status()));
 if (client) weeklyReport.start();

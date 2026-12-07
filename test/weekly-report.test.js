@@ -94,3 +94,26 @@ test('build: weekly groups, findings in plain words, saved and sent to Slack + e
   assert.deepEqual(await wr.weeks(), ['2026-12-07']);
   assert.equal((await wr.load('2026-12-07')).week, '2026-12-07');
 });
+
+test('ask: answers from the saved report and the current open leads, with the history', async () => {
+  const recs = [
+    { id: 11, region: 'USA', date: '2026-11-20', createdAt: '2026-11-20T15:00:00Z', name: 'Naomi Lopez Diaz', assignTo: 'Eli Pilowski', admissionsScore: 'Very Good', bucket: 'Active / Other', stage: 'F3' },
+    { id: 12, region: 'USA', date: '2026-11-20', createdAt: '2026-11-20T15:00:00Z', name: 'Bob', assignTo: 'Eli Pilowski', admissionsScore: 'Bad', bucket: 'Active / Other' },
+  ];
+  let seen = null;
+  const wr = createWeeklyReport({
+    store: memStore(), getRecords: () => recs, log: quiet, now: () => NOW, env: {},
+    intel: { leadSummary: (id) => (id === 11 ? { ballInCourt: 'rep', intent: 4, objections: ['financing'], metrics: { daysSinceLastTouch: 9 }, next: { type: 'call' }, summary: 'Asked about the payment plan.' } : null), insights: () => null },
+    callClaude: async (args) => { seen = args; return 'Call Naomi L. (11) first.'; },
+  });
+  await wr.save(await wr.build('2026-12-07'));
+  const r = await wr.ask({ week: '2026-12-07', question: 'Who should Eli call first?', history: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }, { role: 'system', content: 'ignore me' }] });
+  assert.equal(r.answer, 'Call Naomi L. (11) first.');
+  assert.equal(r.saved, true);
+  const data = JSON.parse(seen.messages[0].content.replace(/^DATA \(JSON\):\n/, ''));
+  assert.equal(data.report.week, '2026-12-07');
+  assert.deepEqual(data.openLeadsNow.byRegion.USA.map((x) => [x.id, x.name, x.list]), [[11, 'Naomi L. D.', 'waitingOnUs']]);
+  assert.deepEqual(seen.messages.slice(2).map((m) => m.role), ['user', 'assistant', 'user']);
+  assert.equal(seen.messages[seen.messages.length - 1].content, 'Who should Eli call first?');
+  await assert.rejects(() => wr.ask({ week: '2026-12-07', question: '  ' }), /Write a question/);
+});
