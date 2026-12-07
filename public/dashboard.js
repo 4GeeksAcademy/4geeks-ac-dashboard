@@ -970,6 +970,108 @@ function renderCampTable(channel) {
     <tr class="total"><td>TOTAL</td><td></td><td></td><td class="num">${fmtMoney(T.spend, cur)}</td><td class="num">${aNum(T.impr)}</td><td class="num">${aIS(isDen ? isNum / isDen : null)}</td><td class="num">${aNum(T.clicks)}</td><td class="num">${aPct(T.impr ? T.clicks / T.impr * 100 : null)}</td><td class="num">${fmtMoney(T.clicks ? T.spend / T.clicks : null, cur)}</td><td class="num">${aNum(T.leads)}</td><td class="num">${fmtMoney(T.leads ? T.spend / T.leads : null, cur)}</td><td class="num">${aNum(T.won)}</td><td class="num">${fmtMoney(T.won ? T.spend / T.won : null, cur)}</td><td class="num">${fmtMoney(T.rev, cur)}</td><td class="num">${aRoas(T.spend ? T.rev / T.spend : null)}</td></tr></tbody></table>`;
   makeSortable(el);
 }
+// ── Ads download: every section of the current view as raw numbers ──
+// Same data the screen shows (market, period, attribution, currency), one sheet
+// per section, numbers left unformatted so the team can pivot and chart them.
+let adsExportCtx = null;
+const nz = (v) => (v == null || v === '' || isNaN(v) ? null : Number(v));
+const ratio = (a, b) => (nz(a) != null && nz(b) ? Number(a) / Number(b) : null);
+const r2 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 100) / 100);
+function adsExportSheets({ data, region, salesMode }) {
+  const cur = data.currency || 'USD'; const s = data.summary || {};
+  const chs = data.channels || []; const cps = (data.campaignsPerf && data.campaignsPerf.campaigns) || [];
+  const M = (k) => `${k} (${cur})`;
+  const info = [
+    { Field: 'Market', Value: CENTER_LABEL[data.region || region] || region },
+    { Field: 'Period from', Value: (data.period && data.period.start_date) || state.dateFrom || '' },
+    { Field: 'Period to', Value: (data.period && data.period.end_date) || state.dateTo || '' },
+    { Field: 'Sales attribution', Value: salesMode === 'same' ? 'Gen+Close (lead created and won in the period)' : 'Close (sale counted on its won date)' },
+    { Field: 'Currency', Value: cur + (data.nativeCurrency ? ` (converted from ${data.nativeCurrency} at ${ADS_EUR_USD}, approx.)` : '') },
+    { Field: 'Source', Value: '4Geeks Center via Marketing Hub' + ((data._cache || {}).stale ? ' (cached, Center was slow)' : '') },
+    { Field: 'Downloaded', Value: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC' },
+    { Field: '', Value: '' },
+    { Field: M('Spend'), Value: r2(nz(s.spend)) },
+    { Field: 'Impressions', Value: nz(s.impressions) },
+    { Field: 'Clicks', Value: nz(s.clicks) },
+    { Field: 'CTR %', Value: r2(nz(s.ctr)) },
+    { Field: 'Leads (all)', Value: nz(s.leads) },
+    { Field: 'Leads (paid channels)', Value: chs.filter((x) => (x.spend || 0) > 0).reduce((a, x) => a + (x.leads || 0), 0) },
+    { Field: 'Leads (organic / no spend)', Value: chs.filter((x) => !((x.spend || 0) > 0)).reduce((a, x) => a + (x.leads || 0), 0) },
+    { Field: M('CPL'), Value: r2(nz(s.cpl)) },
+    { Field: 'Conversions (platform)', Value: nz(s.conversions) },
+    { Field: 'Paid sales', Value: nz(s.wonPaid) },
+    { Field: M('CPA (paid sales)'), Value: r2(ratio(s.spend, s.wonPaid)) },
+    { Field: M('Revenue (paid)'), Value: r2(nz(s.revenue)) },
+    { Field: 'ROAS', Value: r2(ratio(s.revenue, s.spend)) },
+    { Field: '', Value: '' },
+    { Field: 'Definitions', Value: 'CPL = spend ÷ leads · CPA = spend ÷ paid sales · ROAS = revenue ÷ spend · Conv % = sales ÷ leads' },
+  ];
+  const daily = (data.daily || []).map((d) => ({ Date: d.date, [M('Spend')]: r2(nz(d.spend)), Leads: nz(d.leads), [M('CPL')]: r2(ratio(d.spend, d.leads)) }));
+  const channels = chs.map((ch) => ({
+    Channel: ch.name, Type: (ch.spend || 0) > 0 ? 'Paid' : 'Organic / no spend', [M('Spend')]: r2(nz(ch.spend)), Impressions: nz(ch.impressions), Clicks: nz(ch.clicks),
+    'CTR %': r2(ch.impressions ? ch.clicks / ch.impressions * 100 : null), [M('CPC')]: r2(ratio(ch.spend, ch.clicks)), Leads: nz(ch.leads), Sales: nz(ch.won),
+    'Conv %': r2(ch.conv != null ? nz(ch.conv) : (ch.leads ? ch.won / ch.leads * 100 : null)), [M('CPL')]: r2(nz(ch.cpl) ?? ratio(ch.spend, ch.leads)), [M('CPA')]: r2(nz(ch.cpa) ?? ratio(ch.spend, ch.won)),
+    [M('Revenue')]: r2(nz(ch.revenue)), ROAS: r2(nz(ch.roas) ?? ratio(ch.revenue, ch.spend)),
+  }));
+  const campaigns = cps.slice().sort((a, b) => (+b.spend || 0) - (+a.spend || 0)).map((c) => ({
+    Channel: c.channel || '', Campaign: c.campaign || '', 'Campaign ID': c.campaign_id || c.id || '', Start: c.start_date || '', Status: c.status || '',
+    [M('Spend')]: r2(nz(c.spend)), Impressions: nz(c.impressions), 'Impression share %': c.impression_share != null && +c.impression_share > 0 ? r2(c.impression_share * 100) : null,
+    Clicks: nz(c.clicks), 'CTR %': r2(nz(c.ctr)), [M('CPC')]: r2(nz(c.cpc)), Leads: nz(c.leads), [M('CPL')]: r2(nz(c.cpl)), Sales: nz(c.won), 'Conv %': r2(c.leads ? c.won / c.leads * 100 : null),
+    [M('CPA')]: r2(nz(c.cpa)), [M('Revenue')]: r2(nz(c.revenue)), ROAS: r2(nz(c.roas)),
+  }));
+  const conversion = (data.campaigns || []).filter((x) => (x.leads || 0) > 0).sort((a, b) => (+b.leads || 0) - (+a.leads || 0))
+    .map((x) => ({ Channel: x.channel || '', Campaign: x.name || '', Leads: nz(x.leads), Sales: nz(x.won), 'Conv %': r2(x.leads ? x.won / x.leads * 100 : null), [M('Revenue')]: r2(nz(x.revenue)) }));
+  const landings = ((data.landings && data.landings.campaigns) || []).map((l) => ({ Campaign: l.campaign || '', Landing: l.landing || '', 'Quality score': nz(l.quality_score), 'Landing experience': l.landing_exp || '', Keywords: nz(l.keywords) }));
+  const targets = ((data.leadProgress && data.leadProgress.captacion) || []).map((x) => ({ Month: data.leadProgress.month_label || '', Program: x.course || '', Leads: nz(x.acumulado), Target: nz(x.objetivo), '% of target': r2(ratio(x.acumulado, x.objetivo) != null ? ratio(x.acumulado, x.objetivo) * 100 : null), Sales: nz(x.vendidos) }));
+  const funnels = ((data.emailFunnels && data.emailFunnels.automations) || []).filter((f) => f.aplica_al_pais !== false)
+    .map((f) => ({ Funnel: f.name || '', Scope: f.scope || '', Contacts: nz(f.contactos), Completed: nz(f.completados), 'With sale': nz(f.con_venta), [M('Attributed revenue')]: r2(nz(f.revenue_atribuido)) }));
+  return [['Summary', info], ['Daily', daily], ['Channels', channels], ['Campaigns', campaigns], ['Conversion by campaign', conversion], ['Landing quality', landings], ['Lead targets', targets], ['Email funnels', funnels]].filter(([, rows]) => rows.length);
+}
+const adsFileBase = (ctx) => `ads_${CENTER_LABEL[ctx.data.region || ctx.region] || ctx.region}_${(ctx.data.period && ctx.data.period.start_date) || state.dateFrom || 'all'}_${(ctx.data.period && ctx.data.period.end_date) || state.dateTo || 'today'}_${ctx.salesMode}_${ctx.data.currency || ''}`.replace(/[^\w.-]+/g, '-');
+function downloadBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function rowsToCsv(rows) {
+  if (!rows.length) return '';
+  const cols = Object.keys(rows[0]);
+  const cell = (v) => { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  return [cols.map(cell).join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n');
+}
+function downloadAdsCsv(ctx) {
+  const sheets = adsExportSheets(ctx); const camp = (sheets.find(([n]) => n === 'Campaigns') || sheets.find(([n]) => n === 'Channels') || sheets[0] || [null, []])[1];
+  downloadBlob(new Blob(['﻿' + rowsToCsv(camp)], { type: 'text/csv;charset=utf-8' }), adsFileBase(ctx) + '_campaigns.csv');
+}
+let xlsxLib = null;
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return xlsxLib || (xlsxLib = new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = '/vendor/xlsx.full.min.js'; sc.onload = () => ok(window.XLSX); sc.onerror = () => { xlsxLib = null; ko(new Error('xlsx')); }; document.head.appendChild(sc); }));
+}
+async function downloadAdsXlsx(ctx) {
+  let X;
+  try { X = await loadXlsx(); } catch (e) { downloadAdsCsv(ctx); showToast(t('adsDlFail')); return; }
+  const wb = X.utils.book_new();
+  adsExportSheets(ctx).forEach(([name, rows]) => {
+    const ws = X.utils.json_to_sheet(rows);
+    const cols = Object.keys(rows[0] || {});
+    ws['!cols'] = cols.map((c) => ({ wch: Math.min(60, Math.max(c.length, ...rows.slice(0, 200).map((r) => String(r[c] == null ? '' : r[c]).length)) + 2) }));
+    if (rows.length && name !== 'Summary') ws['!autofilter'] = { ref: ws['!ref'] };
+    X.utils.book_append_sheet(wb, ws, name.slice(0, 31));
+  });
+  X.writeFile(wb, adsFileBase(ctx) + '.xlsx');
+}
+function adsDownloadHtml() {
+  return `<details class="ads-dl" style="position:relative"><summary class="btn ghost sm" title="${esc(t('adsDlHint'))}" style="list-style:none;cursor:pointer">${icon('download')}${esc(t('adsDownload'))}</summary>
+    <div class="panel" style="position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:250px;padding:6px;margin:0;box-shadow:0 8px 24px rgba(0,0,0,.12)">
+      <button class="btn ghost sm" data-dl="xlsx" style="width:100%;justify-content:flex-start">${esc(t('adsDlXlsx'))}</button>
+      <button class="btn ghost sm" data-dl="csv" style="width:100%;justify-content:flex-start">${esc(t('adsDlCsv'))}</button>
+      <p class="muted" style="font-size:11px;margin:6px 8px 4px">${esc(t('adsDlHint'))}</p></div></details>`;
+}
+document.addEventListener('click', (e) => { $$('.ads-dl[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+function wireAdsDownload() {
+  $$('.ads-dl [data-dl]').forEach((b) => b.addEventListener('click', async () => {
+    if (!adsExportCtx) return;
+    b.closest('details').open = false;
+    if (b.dataset.dl === 'csv') downloadAdsCsv(adsExportCtx); else await downloadAdsXlsx(adsExportCtx);
+  }));
+}
 let sessionAdsData = {};
 async function renderAds() {
   const el = $('#tab-ads');
@@ -993,7 +1095,10 @@ async function renderAds() {
   st.innerHTML = `${dot}<b>${esc(CENTER_LABEL[data.region] || data.region)}</b> · ${esc(t('adsCurrency', { c: cur }))}${convTag} · ${esc(t('adsAttribution'))}: <b title="${esc(t('smHint'))}" style="cursor:help">${esc(t(sm === 'same' ? 'smSame' : 'smClose'))}</b>${data.period ? ` · ${esc(t('adsPeriod', { a: data.period.start_date || '…', b: data.period.end_date || '…' }))}` : ''}`;
   const native = data.nativeCurrency || cur;
   $('#ads-ctrls').innerHTML = `<div class="seg" id="ads-sm" title="${esc(t('smHint'))}">${['close', 'same'].map((m) => `<button data-sm="${m}" class="${m === adsSalesMode() ? 'active' : ''}">${esc(t(m === 'same' ? 'smSame' : 'smClose'))}</button>`).join('')}</div>`
-    + (ADS_CURS.includes(native) ? `<div class="seg" id="ads-cur">${ADS_CURS.map((c2) => `<button data-cur="${c2}" class="${c2 === cur ? 'active' : ''}">${c2}</button>`).join('')}</div>` : '');
+    + (ADS_CURS.includes(native) ? `<div class="seg" id="ads-cur">${ADS_CURS.map((c2) => `<button data-cur="${c2}" class="${c2 === cur ? 'active' : ''}">${c2}</button>`).join('')}</div>` : '')
+    + adsDownloadHtml();
+  adsExportCtx = { data, region, salesMode: sm };
+  wireAdsDownload();
   $$('#ads-sm button').forEach((b) => b.addEventListener('click', () => { state.adsSales = b.dataset.sm; syncStateToUrl(); renderAds(); }));
   $$('#ads-cur button').forEach((b) => b.addEventListener('click', () => { state.adsCur = b.dataset.cur === native ? '' : b.dataset.cur; syncStateToUrl(); renderAds(); }));
   const s = data.summary || {};

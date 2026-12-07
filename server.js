@@ -438,6 +438,8 @@ app.post('/t/c', express.text({ type: () => true, limit: '24kb' }), async (req, 
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
+// SheetJS for the Ads download (Excel), served from our own origin, not a CDN.
+app.get('/vendor/xlsx.full.min.js', (req, res) => res.set('Cache-Control', 'public, max-age=604800').sendFile(require.resolve('xlsx/dist/xlsx.full.min.js')));
 app.use(express.json({ limit: '2mb' }));
 // Personal data (lead names, emails, phones, deal titles...) never leaves the
 // server in clear: every JSON response under /api is redacted to SHA-256 (see

@@ -36,7 +36,7 @@ window.I18N = {
     // regions / grouped
     groupBy: 'Group by', dealsInFilter: '{n} deals in current filter', dimWeek: 'Week', dimDay: 'Day', dimMonth: 'Month', dimRegion: 'Region',
     // individual
-    leadsTitle: 'Deals', matching: '{n} matching', exportCsv: 'Export CSV', page: 'Page {p} of {t}', prev: 'Previous', next: 'Next',
+    leadsTitle: 'Deals', matching: '{n} matching', exportCsv: 'Export CSV', adsDownload: 'Download', adsDlXlsx: 'Excel report (every section)', adsDlCsv: 'Campaigns (CSV)', adsDlHint: 'Downloads exactly what you see: this market, period, attribution and currency — raw numbers, ready for pivot tables', adsDlFail: 'Excel could not load — downloaded the campaigns as CSV instead', page: 'Page {p} of {t}', prev: 'Previous', next: 'Next',
     c_name: 'Lead', c_date: 'Created', c_region: 'Region', c_course: 'Course', c_source: 'Source', c_campaign: 'Campaign', c_owner: 'Rep', c_value: 'Value', c_status: 'Status', c_reason: 'Reason', c_score: 'Test score', c_stage: 'Stage',
     // lead drawer
     leadDeal: 'Deal', leadAttribution: 'Attribution', leadQualification: 'Qualification', leadOutcome: 'Outcome', leadEngagement: 'Email engagement', leadCoach: 'AI coach', leadNotes: 'Notes',
@@ -97,7 +97,7 @@ window.I18N = {
     colOwner: 'Asesor', colDeals: 'Deals', colWon: 'Ganados', colWinRate: 'Cierre', colLost: 'Perdidos', colLossRate: 'Pérdida', colActive: 'Activos', colTotal: 'Total', colNoReason: 'Perdidos (sin motivo)', colLostReason: 'Perdidos (motivo)',
     deals: 'deals', noData: 'Sin datos para estos filtros', wonShort: 'ganados', winShort: 'cierre',
     groupBy: 'Agrupar por', dealsInFilter: '{n} deals en el filtro actual', dimWeek: 'Semana', dimDay: 'Día', dimMonth: 'Mes', dimRegion: 'Región',
-    leadsTitle: 'Deals', matching: '{n} coinciden', exportCsv: 'Exportar CSV', page: 'Página {p} de {t}', prev: 'Anterior', next: 'Siguiente',
+    leadsTitle: 'Deals', matching: '{n} coinciden', exportCsv: 'Exportar CSV', adsDownload: 'Descargar', adsDlXlsx: 'Informe Excel (todas las secciones)', adsDlCsv: 'Campañas (CSV)', adsDlHint: 'Descarga exactamente lo que ves: este mercado, periodo, atribución y moneda — números sin formato, listos para tablas dinámicas', adsDlFail: 'No se pudo cargar Excel — se descargaron las campañas en CSV', page: 'Página {p} de {t}', prev: 'Anterior', next: 'Siguiente',
     c_name: 'Lead', c_date: 'Creado', c_region: 'Región', c_course: 'Curso', c_source: 'Fuente', c_campaign: 'Campaña', c_owner: 'Asesor', c_value: 'Valor', c_status: 'Estado', c_reason: 'Motivo', c_score: 'Test score', c_stage: 'Etapa',
     leadDeal: 'Deal', leadAttribution: 'Atribución', leadQualification: 'Calificación', leadOutcome: 'Resultado', leadEngagement: 'Engagement de email', leadCoach: 'Coach IA', leadNotes: 'Notas',
     openInAC: 'Abrir en ActiveCampaign', email: 'Email', phone: 'Teléfono', whatsapp: 'WhatsApp', created: 'Creado', owner: 'Asesor', unassigned: 'Sin asignar', value: 'Valor', stage: 'Etapa', course: 'Curso', feedback: 'Feedback', offerSent: 'Oferta enviada', wonDate: 'Ganado el', lostDate: 'Perdido el', reasons: 'Motivos de pérdida',

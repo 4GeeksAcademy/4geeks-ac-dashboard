@@ -730,3 +730,5 @@ a.sb-item:hover{text-decoration:none;}
 .sa-more{margin-top:12px;} .sa-more summary{cursor:pointer;font-weight:700;font-size:13.5px;margin-bottom:6px;}
 .sa-admin{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
 .sa-preview{white-space:pre-wrap;background:var(--bg-gray,#F5F7FA);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font:13px/1.5 ui-monospace,Menlo,monospace;margin-top:10px;}
+.ads-dl > summary::-webkit-details-marker{display:none;}
+.ads-dl > summary{display:inline-flex;align-items:center;gap:6px;}
