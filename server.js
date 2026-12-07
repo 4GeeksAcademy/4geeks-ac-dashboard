@@ -1012,7 +1012,7 @@ app.get('/api/schema', requireAuth, async (req, res) => {
 // ---------------------------------------------------------------------------
 // Anthropic helper
 // ---------------------------------------------------------------------------
-async function callClaude({ system, messages, maxTokens = 1500, model }) {
+async function callClaude({ system, messages, maxTokens = 1500, model, raw = false }) {
     // Last line of defence: no email in clear reaches the AI provider, whatever the caller sent.
     messages = (messages || []).map((m) => ({ ...m, content: typeof m.content === 'string' ? redactText(m.content, false) : redactPii(m.content) }));
     const r = await fetch(`${(process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '')}/v1/messages`, {
@@ -1036,7 +1036,8 @@ async function callClaude({ system, messages, maxTokens = 1500, model }) {
         throw err;
     }
     const data = await r.json();
-    return (data.content || []).map((b) => b.text || '').join('\n').trim();
+    const text = (data.content || []).map((b) => b.text || '').join('\n').trim();
+    return raw ? { text, stopReason: data.stop_reason || null } : text;
 }
 
 // Free-text "ask AI" panel. The client sends the question plus aggregated
