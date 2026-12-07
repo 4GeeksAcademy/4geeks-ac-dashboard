@@ -680,7 +680,7 @@ app.post('/api/sales-activity/brief', auth.requireAdmin, async (req, res) => {
 app.post('/api/sales-activity/verify', (req, res) => {
     if (!salesActivity.checkKey(req.get('x-hub-key'))) return res.status(401).json({ ok: false });
     const b = req.body || {};
-    res.json({ ok: b.kind === 'brief' ? salesActivity.isPendingBrief(b.day) : b.kind === 'morning' ? morningBrief.isPending(b.day) : true });
+    res.json({ ok: b.kind === 'brief' ? salesActivity.isPendingBrief(b.day) : b.kind === 'morning' ? (morningBrief.isPending(b.day) || weeklyReport.isPending(b.day)) : true });
 });
 if (client) salesActivity.start();
 
@@ -1814,5 +1814,43 @@ app.post('/api/morning-brief', auth.requireAdmin, async (req, res) => {
 });
 app.get('/api/morning-brief/status', auth.requireAdmin, (req, res) => res.json(morningBrief.status()));
 if (client) morningBrief.start();
+
+// ---------------------------------------------------------------------------
+// Weekly lead quality & behavior report (USA, Spain, LATAM): Mondays 08:00
+// New York, the week that just ended. Saved, posted to #lali-requests (same n8n
+// workflow as the morning briefing) and emailed via Brevo. Opened in the Hub at
+// /weekly-report.html?week=YYYY-MM-DD. lib/pipeline/weekly-report.js
+// ---------------------------------------------------------------------------
+const { createWeeklyReport } = require('./lib/pipeline/weekly-report');
+const weeklyReport = createWeeklyReport({
+  store: createPipelineStore(), getRecords: () => cache.records, getEnrollments: () => enrollments.get(),
+  scores: scoreJourneys, intel: pipelineIntel,
+  spainActivity: ({ from, to }) => salesActivity.report({ from, to }),
+});
+// The saved report of a week (default: the latest), as HTML for the page; built on the fly if not saved yet.
+app.get('/api/weekly-report', requireAuth, async (req, res) => {
+  try {
+    const weeks = await weeklyReport.weeks();
+    const want = isDay(req.query.week) ? req.query.week : (weeks[weeks.length - 1] || weeklyReport.lastWeekOf(new Date().toISOString().slice(0, 10)));
+    let rep = await weeklyReport.load(want);
+    if (!rep) {
+      if (!cache.records) return res.status(503).json({ error: 'Data still loading', loading: true });
+      rep = await weeklyReport.build(want);
+    }
+    res.json({ week: rep.week, weeks, saved: weeks.includes(rep.week), generatedAt: rep.generatedAt, html: weeklyReport.pageHtml(rep) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// Admins: preview (send: false) or build, save and send now ({ week, send: true }).
+app.post('/api/weekly-report', auth.requireAdmin, async (req, res) => {
+  if (!cache.records) return res.status(503).json({ error: 'Data still loading', loading: true });
+  const b = req.body || {};
+  try {
+    if (b.send) return res.json(await weeklyReport.send(isDay(b.week) ? b.week : undefined, { slack: b.slack !== false, email: b.email !== false }));
+    const rep = await weeklyReport.build(isDay(b.week) ? b.week : undefined);
+    res.json({ week: rep.week, slack: weeklyReport.slackText(rep), findings: rep.findings });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.get('/api/weekly-report/status', auth.requireAdmin, (req, res) => res.json(weeklyReport.status()));
+if (client) weeklyReport.start();
 
 app.listen(PORT, () => console.log(`4Geeks AC dashboard listening on :${PORT}`));

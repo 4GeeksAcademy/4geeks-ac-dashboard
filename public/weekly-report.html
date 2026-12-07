@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly lead quality &amp; behavior · 4Geeks Marketing Hub</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#F5F7FA;font-family:Inter,system-ui,sans-serif;color:#0B0B0F}
+  .bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1080px;margin:0 auto;padding:16px 20px 0}
+  .bar img{height:26px}
+  .bar a{color:#2381FF;font-weight:600;font-size:13px;text-decoration:none}
+  .bar select{font:inherit;font-size:13px;padding:6px 8px;border:1px solid #D5DCE5;border-radius:8px;background:#fff}
+  .bar .sp{flex:1}
+  .msg{max-width:640px;margin:60px auto;background:#fff;border:1px solid #E3E8EF;border-radius:14px;padding:24px;text-align:center}
+  .msg a{display:inline-block;margin-top:12px;background:#2381FF;color:#fff;text-decoration:none;font-weight:700;padding:10px 16px;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <img src="/brand/4geeks-logo-dark.png" alt="4Geeks">
+  <a href="/">← Marketing Hub</a>
+  <span class="sp"></span>
+  <label for="week" style="font-size:13px;color:#4A5563">Week</label>
+  <select id="week" aria-label="Week"></select>
+</div>
+<div id="report"><div class="msg">Loading the report…</div></div>
+<script>
+(function () {
+  var token = null;
+  try { token = localStorage.getItem('dashboardToken'); } catch (e) {}
+  var box = document.getElementById('report');
+  var sel = document.getElementById('week');
+  function message(text, withLogin) {
+    box.innerHTML = '';
+    var d = document.createElement('div'); d.className = 'msg';
+    var p = document.createElement('p'); p.textContent = text; d.appendChild(p);
+    if (withLogin) { var a = document.createElement('a'); a.href = '/'; a.textContent = 'Log in to the Marketing Hub'; d.appendChild(a); }
+    box.appendChild(d);
+  }
+  function load(week) {
+    if (!token) return message('Log in to the Marketing Hub first, then open this link again.', true);
+    var url = '/api/weekly-report' + (week ? '?week=' + encodeURIComponent(week) : '');
+    fetch(url, { headers: { 'x-dashboard-token': token } }).then(function (r) {
+      if (r.status === 401) { message('Your Hub session has expired. Log in again, then reopen this link.', true); return null; }
+      return r.json();
+    }).then(function (d) {
+      if (!d) return;
+      if (d.error) return message(d.loading ? 'The Hub is still loading its data. Try again in a minute.' : 'The report could not be built: ' + d.error);
+      box.innerHTML = d.html; // built by the server from escaped data
+      var weeks = (d.weeks || []).slice();
+      if (weeks.indexOf(d.week) < 0) weeks.push(d.week);
+      weeks.sort().reverse();
+      sel.innerHTML = '';
+      weeks.forEach(function (w) { var o = document.createElement('option'); o.value = w; o.textContent = 'Week of ' + w + (w === d.week && !d.saved ? ' (preview)' : ''); sel.appendChild(o); });
+      sel.value = d.week;
+      if (location.hash) { var el = document.querySelector(location.hash); if (el) el.scrollIntoView(); }
+    }).catch(function (e) { message('The report could not be loaded: ' + e.message); });
+  }
+  sel.addEventListener('change', function () {
+    var u = new URL(location.href); u.searchParams.set('week', sel.value); history.replaceState(null, '', u.toString());
+    load(sel.value);
+  });
+  load(new URLSearchParams(location.search).get('week'));
+})();
+</script>
+</body>
+</html>
