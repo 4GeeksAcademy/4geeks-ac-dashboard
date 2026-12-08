@@ -154,3 +154,23 @@ test('forms, pixel, clicks and site visits land on the organization', async () =
     assert.equal((await fetch(base + '/api/b2b/sync/export')).status, 401);
   } finally { srv.close(); }
 });
+
+test('deck download form: email only, 4Ai track, prospect stage', async () => {
+  const express = require('express');
+  const http = require('http');
+  const { mountB2b } = require('../lib/b2b/routes');
+  const st = fileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'b2b-dl-')));
+  const app = express(); app.use(express.json());
+  mountB2b(app, (req, res, next) => next(), { store: st });
+  const srv = http.createServer(app).listen(0);
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const r = await fetch(base + '/api/b2b/forms', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ form: 'download', email: 'cto@globex.com', asset: 'the 4Geeks AI Studio deck' }) });
+    assert.equal(r.status, 200);
+    const o = await st.getOrgByKey('globexcom');
+    assert.equal(o.stage, 'prospect'); assert.equal(o.track, '4ai'); assert.equal(o.inbound, true);
+    assert.match(o.next_step, /Downloaded/);
+    assert.equal((await fetch(base + '/api/b2b/forms', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ form: 'download', email: 'bad' }) })).status, 400);
+    assert.match(T.withOrgParam('https://business.4geeks.com/', 'o1'), /b2b=/);
+  } finally { srv.close(); }
+});
