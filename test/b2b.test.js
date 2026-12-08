@@ -79,3 +79,78 @@ test('import is idempotent and keeps what the team changed in the app', async ()
   const after = await st.getOrg(beta.id);
   assert.equal(after.stage, 'meeting'); assert.equal(after.owner, 'Fabiana');
 });
+
+// ---------------- tracking, forms, visitors ----------------
+const T = require('../lib/b2b/track');
+
+test('tracking tokens round-trip and reject tampering', () => {
+  const tok = T.makeToken('org123', 'msgA');
+  assert.deepEqual(T.readToken(tok), { orgId: 'org123', msgId: 'msgA' });
+  assert.deepEqual(T.readToken(tok + '.gif'), { orgId: 'org123', msgId: 'msgA' });
+  assert.equal(T.readToken(tok.slice(0, -2) + 'xx'), null);
+});
+
+test('trackedHtml rewrites links, adds the pixel and only tags our site', () => {
+  const html = T.trackedHtml({ body: 'Hi Ana,\n\nSee https://www.4geeksbusiness.com/#impact and https://example.com.\n\nMarcelo', baseUrl: 'https://hub.test', orgId: 'o1', msgId: 'm1' });
+  assert.match(html, /\/t\/o\/[^"]+\.gif/);
+  assert.equal((html.match(/\/t\/c\//g) || []).length, 2);
+  assert.ok(!html.includes('href="https://example.com"'));
+  assert.match(T.withOrgParam('https://www.4geeksbusiness.com/x', 'o1'), /b2b=/);
+  assert.equal(T.withOrgParam('https://example.com/x', 'o1'), 'https://example.com/x');
+});
+
+test('actionQueue: inbound first, engaged contacts surface', () => {
+  const q = M.actionQueue([
+    { id: 'a', stage: 'contacted', track: 'talent', next_step: '', last_touch_at: '2026-12-03', eng: { clicks: 1, last_click_at: '2026-12-04T10:00:00Z' } },
+    { id: 'b', stage: 'replied', inbound: true, track: '4ai', next_step: '', last_touch_at: '2026-12-04' },
+    { id: 'c', stage: 'contacted', track: 'talent', next_step: '', last_touch_at: '2026-11-28' },
+  ], TODAY);
+  assert.deepEqual(q.map((x) => [x.id, x.why]), [['b', 'inbound'], ['a', 'engaged'], ['c', 'follow_up_due']]);
+});
+
+test('forms, pixel, clicks and site visits land on the organization', async () => {
+  const express = require('express');
+  const http = require('http');
+  const { mountB2b } = require('../lib/b2b/routes');
+  process.env.B2B_INGEST_TOKEN = 'agent-test-token';
+  process.env.PUBLIC_URL = 'https://hub.test';
+  delete process.env.B2B_NOTIFY_WEBHOOK_URL;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b2b-api-'));
+  const st = fileStore(dir);
+  const app = express(); app.use(express.json());
+  const pass = (req, res, next) => { req.user = { name: 'tester' }; next(); };
+  mountB2b(app, pass, { store: st });
+  const srv = http.createServer(app).listen(0);
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const post = (u, body, headers = {}) => fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  try {
+    // a visitor browses before filling the form
+    await post('/t/v', { vid: 'visitor-0001', url: 'https://www.4geeksbusiness.com/#solutions', title: 'Solutions' });
+    const f = await post('/api/b2b/forms', { form: 'partner', name: 'Ana Ruiz', email: 'ana@acme.io', organization: 'Acme Robotics', role: 'CTO', country: 'Spain', needs: ['Deploy with 4Geeks AI Studio'], message: 'We need agents.', vid: 'visitor-0001' });
+    assert.equal(f.status, 200);
+    const org = await st.getOrgByKey('acmerobotics');
+    assert.equal(org.track, '4ai'); assert.equal(org.inbound, true); assert.equal(org.stage, 'replied');
+    let evs = await st.listEvents(org.id);
+    assert.ok(evs.some((e) => e.type === 'form')); assert.ok(evs.some((e) => e.type === 'site_visit'));
+    // honeypot
+    assert.equal((await post('/api/b2b/forms', { name: 'x', email: 'x@y.co', website_url: 'spam' })).status, 200);
+    assert.equal(await st.getOrgByKey('y'), null);
+    // tracked email
+    const prep = await (await post('/api/b2b/email/prepare', { company: 'Acme Robotics', to: 'ana@acme.io', subject: 'Hello', body: 'Hi\n\nhttps://www.4geeksbusiness.com/' }, { 'x-b2b-token': 'agent-test-token' })).json();
+    const pix = prep.html.match(/https:\/\/hub\.test(\/t\/o\/[^"]+)"/)[1];
+    const clk = prep.html.match(/href="https:\/\/hub\.test(\/t\/c\/[^"]+)"/)[1].replace(/&amp;/g, '&');
+    assert.equal((await fetch(base + pix)).headers.get('content-type'), 'image/gif');
+    const r = await fetch(base + clk, { redirect: 'manual' });
+    assert.equal(r.status, 302); assert.match(r.headers.get('location'), /4geeksbusiness\.com\/\?b2b=/);
+    // forged click goes nowhere useful
+    assert.equal((await fetch(base + clk.replace(/s=[^&]+/, 's=bad'), { redirect: 'manual' })).headers.get('location'), 'https://4geeks.com');
+    await new Promise((res) => setTimeout(res, 50));
+    const after = await st.getOrg(org.id);
+    assert.equal(after.eng.opens, 1); assert.equal(after.eng.clicks, 1); assert.ok(after.eng.visits >= 1);
+    evs = await st.listEvents(org.id);
+    assert.ok(evs.some((e) => e.type === 'contacted' && e.subject === 'Hello'));
+    // agent token required
+    assert.equal((await post('/api/b2b/email/prepare', { company: 'X', subject: 's', body: 'b' })).status, 401);
+    assert.equal((await fetch(base + '/api/b2b/sync/export')).status, 401);
+  } finally { srv.close(); }
+});
