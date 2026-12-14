@@ -50,7 +50,13 @@
     pi_firstRead: 'The first full read of the pipeline runs in the background (a few hours, at a pace that leaves ActiveCampaign capacity for your automations). Numbers fill in as it goes.',
     pi_noAiYet: 'Not diagnosed yet', pi_notRead: 'Conversation not read yet', pi_readNow: 'Read now',
     pi_leadTitle: 'Conversation & next step', pi_reading: 'Reading the conversation in ActiveCampaign…', pi_rereading: 'Re-reading…',
-    pi_ball_rep: 'Waiting on us', pi_ball_lead: 'Waiting on lead', pi_ball_none: 'Nothing pending',
+    pi_ball_rep: 'Waiting on us', pi_ball_lead: 'Waiting on lead', pi_ball_none: 'Nothing pending', pi_ball_new: 'Not contacted yet',
+    br_closed: 'Deal is closed', br_never_contacted: 'No call, SMS, email or note from us yet', br_lead_reached_us_no_reply: 'The lead reached us and nobody has answered',
+    br_lead_replied_last: 'The lead replied after our last touch', br_we_followed_up: 'Our last touch came after the lead\'s last reply', br_no_reply_yet: 'We reached out; the lead hasn\'t replied yet',
+    br_after_call: 'Judged by AI from the last call', br_after_rep_note: 'Judged by AI from the rep\'s last note',
+    pi_lastLead: 'Lead last reached us', pi_lastUs: 'Our last touch', pi_never: 'never',
+    a_replied: 'We replied', a_repliedHow: 'How did you reply?', a_repliedNotePh: 'What did you tell them? (optional, saved as an AC note)', a_repliedSave: 'Save', a_repliedToast: 'Saved in AC: moved to "Waiting on lead"',
+    ch_whatsapp: 'WhatsApp', ch_phone: 'Phone', ch_email: 'Email', ch_sms: 'SMS', ch_other: 'Other',
     pi_lastTouch: 'last touch {d}d ago', pi_by: 'by {n}', pi_touchesN: '{n} touches', pi_never: 'no touches recorded',
     pi_next: 'Next', pi_when_today: 'today', pi_when_this_week: 'this week', pi_when_next_week: 'next week', pi_when_later: 'later',
     pi_nt_call: 'Call', pi_nt_sms: 'Text', pi_nt_email: 'Email', pi_nt_whatsapp: 'WhatsApp', pi_nt_send_offer: 'Send the offer', pi_nt_send_financing: 'Send financing options', pi_nt_book_call: 'Book the enrollment call', pi_nt_close_lost: 'Close as lost', pi_nt_wait: 'Wait',
@@ -110,7 +116,13 @@
     pi_firstRead: 'La primera lectura completa del pipeline corre en segundo plano (unas horas, a un ritmo que deja capacidad de ActiveCampaign para tus automatizaciones). Los números se completan a medida que avanza.',
     pi_noAiYet: 'Aún sin diagnóstico', pi_notRead: 'Conversación aún no leída', pi_readNow: 'Leer ahora',
     pi_leadTitle: 'Conversación y siguiente paso', pi_reading: 'Leyendo la conversación en ActiveCampaign…', pi_rereading: 'Releyendo…',
-    pi_ball_rep: 'Esperando por nosotros', pi_ball_lead: 'Esperando al lead', pi_ball_none: 'Nada pendiente',
+    pi_ball_rep: 'Esperando por nosotros', pi_ball_lead: 'Esperando al lead', pi_ball_none: 'Nada pendiente', pi_ball_new: 'Sin contactar',
+    br_closed: 'El deal está cerrado', br_never_contacted: 'Aún no hay llamada, SMS, email ni nota nuestra', br_lead_reached_us_no_reply: 'El lead nos escribió o llamó y nadie le ha respondido',
+    br_lead_replied_last: 'El lead respondió después de nuestro último contacto', br_we_followed_up: 'Nuestro último contacto fue después de la última respuesta del lead', br_no_reply_yet: 'Le escribimos o llamamos; el lead aún no responde',
+    br_after_call: 'La IA lo decidió leyendo la última llamada', br_after_rep_note: 'La IA lo decidió leyendo la última nota del asesor',
+    pi_lastLead: 'Último contacto del lead', pi_lastUs: 'Nuestro último contacto', pi_never: 'nunca',
+    a_replied: 'Ya respondimos', a_repliedHow: '¿Cómo le respondiste?', a_repliedNotePh: '¿Qué le dijiste? (opcional, se guarda como nota en AC)', a_repliedSave: 'Guardar', a_repliedToast: 'Guardado en AC: pasó a "Esperando al lead"',
+    ch_whatsapp: 'WhatsApp', ch_phone: 'Teléfono', ch_email: 'Email', ch_sms: 'SMS', ch_other: 'Otro',
     pi_lastTouch: 'último toque hace {d}d', pi_by: 'por {n}', pi_touchesN: '{n} toques', pi_never: 'sin toques registrados',
     pi_next: 'Siguiente', pi_when_today: 'hoy', pi_when_this_week: 'esta semana', pi_when_next_week: 'la próxima semana', pi_when_later: 'más adelante',
     pi_nt_call: 'Llamar', pi_nt_sms: 'SMS', pi_nt_email: 'Email', pi_nt_whatsapp: 'WhatsApp', pi_nt_send_offer: 'Enviar la oferta', pi_nt_send_financing: 'Enviar opciones de financiación', pi_nt_book_call: 'Agendar llamada de matrícula', pi_nt_close_lost: 'Cerrar como perdido', pi_nt_wait: 'Esperar',
@@ -194,6 +206,7 @@ function classifyRec(r) {
     if (r.offerSentDate || g === 'f4' || g === 'f5' || PI_PAY_TERMS.test(r.feedback || '')) return 'readyToClose';
     if (!r.assignTo) return 'unassigned';
     if (sum && sum.ballInCourt === 'rep') return 'waitingOnUs';
+    if (sum && sum.ballInCourt === 'new') return 'newToContact';
     if (age != null && age <= 7) return 'newToContact';
     if (GOOD_SCORES.includes(score)) return 'qualifiedNoOffer';
     if (age != null && age > 21) return 'goingCold';
@@ -437,11 +450,12 @@ function recCardHtml(g, list) {
   </div>`;
 }
 
-function ballChip(b) {
+function ballChip(b, reason) {
   if (!b) return '';
-  const cls = b === 'rep' ? 'b-lostc' : b === 'lead' ? 'b-neutral' : 'b-neutral';
-  return `<span class="badge ${cls}">${esc(t('pi_ball_' + b))}</span>`;
+  const cls = b === 'rep' ? 'b-lostc' : b === 'new' ? 'b-lostu' : 'b-neutral';
+  return `<span class="badge ${cls}"${reason ? ` title="${esc(t('br_' + reason))}"` : ''}>${esc(t('pi_ball_' + b))}</span>`;
 }
+const repliedBtn = (id, b) => (b === 'rep' ? `<button class="qa good" data-act="replied" data-id="${esc(id)}">${icon('check')}${esc(t('a_replied'))}</button>` : '');
 function objChips(list) {
   return (list || []).map((o) => `<span class="badge plain b-lostu">${esc(t('obj_' + o))}</span>`).join('');
 }
@@ -466,10 +480,11 @@ function queueRowHtml(r) {
     <input type="checkbox" class="q-cb" data-sel="${esc(id)}" ${PIPE.selected.has(id) ? 'checked' : ''} aria-label="select">
     <span class="avatar">${esc(leadInitials(r))}</span>
     <div class="q-main">
-      <div class="q-top"><button class="q-name" data-open="${esc(id)}">${leadField(r, 'name')}</button>${scoreBadge(r.admissionsScore)}${s ? ballChip(s.ballInCourt) : ''}${s ? objChips(s.objections) : ''}${s && s.intent ? `<span class="q-intent" title="${esc(t('pi_intent'))}">${'●'.repeat(s.intent)}${'○'.repeat(5 - s.intent)}</span>` : ''}</div>
+      <div class="q-top"><button class="q-name" data-open="${esc(id)}">${leadField(r, 'name')}</button>${scoreBadge(r.admissionsScore)}${s ? ballChip(s.ballInCourt, s.ballReason) : ''}${s ? objChips(s.objections) : ''}${s && s.intent ? `<span class="q-intent" title="${esc(t('pi_intent'))}">${'●'.repeat(s.intent)}${'○'.repeat(5 - s.intent)}</span>` : ''}</div>
       <div class="q-meta">${esc([r.assignTo || t('unassigned'), r.stage, fmtDate(r.date)].filter(Boolean).join(' · '))}${s && s.metrics ? ' · ' + touchMeta(s) : ''}${hidden ? ` · <span class="q-hid">${esc(t('q_hiddenUntil', { d: fmtDate(st.hiddenUntil) }))}</span>` : ''}</div>
       <div class="q-next">${nextLine(s)}${!s || s.stale ? ` <button class="linkish" data-act="read" data-id="${esc(id)}">${esc(t('pi_readNow'))}</button>` : ''}</div>
       <div class="q-actions">
+        ${repliedBtn(id, s && s.ballInCourt)}
         <button class="qa" data-act="script" data-id="${esc(id)}">${icon('chat')}${esc(t('a_script'))}</button>
         <button class="qa" data-act="note" data-id="${esc(id)}">${icon('note')}${esc(t('a_note'))}</button>
         <button class="qa" data-act="stage" data-id="${esc(id)}">${icon('target')}${esc(t('a_stage'))}</button>
@@ -514,6 +529,7 @@ function applyLocal(id, type, p) {
   if (type === 'owner' && p.ownerName) r.assignTo = p.ownerName;
   if (type === 'lost') { r.bucket = 'Lost - Classified'; r.reasons = [p.reason]; r.reason = p.reason; r.lostDate = new Date().toISOString().slice(0, 10); }
   if (['note', 'stage', 'owner', 'lost'].includes(type) && PIPE.summaries[String(id)]) PIPE.summaries[String(id)].stale = true;
+  if (type === 'replied' && PIPE.summaries[String(id)]) Object.assign(PIPE.summaries[String(id)], { ballInCourt: 'lead', ballReason: 'we_followed_up', lastUsAt: new Date().toISOString() });
 }
 function refreshAfterAction(id) {
   if (state.view === 'recommendations') renderRecommendations({ fromLoad: true });
@@ -552,6 +568,23 @@ async function onAct(anchor, act, id) {
     return;
   }
   if (act === 'unhide') { await doAction(id, 'unhide', {}).catch(() => null); return; }
+  if (act === 'replied') {
+    const chans = ['whatsapp', 'phone', 'email', 'sms', 'other'];
+    popMenu(anchor, `<div class="pi-form"><div style="font-weight:600;font-size:13px">${esc(t('a_repliedHow'))}</div>
+      <div class="pop-list">${chans.map((c, i) => `<label class="pop-opt"><input type="radio" name="rch" value="${c}"${i === 0 ? ' checked' : ''}> <span class="lbl">${esc(t('ch_' + c))}</span></label>`).join('')}</div>
+      <textarea rows="3" placeholder="${esc(t('a_repliedNotePh'))}"></textarea>
+      <button class="btn primary sm" data-save>${esc(t('a_repliedSave'))}</button></div>`, (el) => {
+      $('[data-save]', el).addEventListener('click', async () => {
+        $('[data-save]', el).disabled = true;
+        const ch = ($('input[name="rch"]:checked', el) || {}).value || 'other';
+        try {
+          await doAction(id, 'replied', { channel: t('ch_' + ch), note: $('textarea', el).value.trim() }, { toast: t('a_repliedToast') });
+          closePopover();
+        } catch (e) { $('[data-save]', el).disabled = false; }
+      });
+    });
+    return;
+  }
   if (act === 'snooze') {
     popMenu(anchor, `<div class="pop-list">${[1, 3, 7, 14].map((n) => `<div class="pop-opt" data-days="${n}"><span class="lbl">${esc(t('a_snooze' + n))}</span></div>`).join('')}</div>`, (el) => {
       $$('[data-days]', el).forEach((o) => o.addEventListener('click', async () => { closePopover(); await doAction(id, 'snooze', { days: Number(o.dataset.days) }, { toast: t('a_snoozed') }).catch(() => null); }));
@@ -768,7 +801,9 @@ async function fetchLeadIntel(id, refresh) {
     const di = d.intel.diagnosis;
     PIPE.summaries[String(id)] = {
       fetchedAt: d.intel.fetchedAt, diagnosedAt: d.intel.diagnosedAt, metrics: d.intel.metrics,
-      ballInCourt: di ? di.ballInCourt : null, stuckAt: di ? di.stuckAt : null, objections: di ? di.objections : [],
+      ballInCourt: d.ball ? d.ball.ballInCourt : (di ? di.ballInCourt : null), ballReason: d.ball ? d.ball.reason : null,
+      lastLeadAt: d.ball ? d.ball.lastLeadAt : null, lastUsAt: d.ball ? d.ball.lastUsAt : null,
+      stuckAt: di ? di.stuckAt : null, objections: di ? di.objections : [],
       intent: di ? di.intent : null, next: di ? di.nextAction : null, summary: di ? di.summary : null, stale: d.intel.stale,
     };
   }
@@ -797,7 +832,10 @@ function leadIntelHtml(r, data) {
   const it = data.intel;
   const di = it && it.diagnosis;
   const id = String(r.id);
+  const bl = data.ball || (di ? { ballInCourt: di.ballInCourt } : null);
+  const ballLine = bl && bl.ballInCourt ? `<div class="muted" style="font-size:12px;margin-top:6px">${bl.reason ? esc(t('br_' + bl.reason)) + ' · ' : ''}${esc(t('pi_lastLead'))}: ${bl.lastLeadAt ? esc(fmtDT(bl.lastLeadAt)) : esc(t('pi_never'))} · ${esc(t('pi_lastUs'))}: ${bl.lastUsAt ? esc(fmtDT(bl.lastUsAt)) : esc(t('pi_never'))}</div>` : '';
   const actions = `<div class="q-actions" style="margin:10px 0 4px">
+    ${repliedBtn(id, bl && bl.ballInCourt)}
     <button class="qa" data-act="note" data-id="${esc(id)}">${icon('note')}${esc(t('a_note'))}</button>
     <button class="qa" data-act="stage" data-id="${esc(id)}">${icon('target')}${esc(t('a_stage'))}</button>
     <button class="qa" data-act="owner" data-id="${esc(id)}">${icon('user')}${esc(t('a_owner'))}</button>
@@ -810,14 +848,15 @@ function leadIntelHtml(r, data) {
   const diagHtml = di ? `
     <div class="pi-diag">
       <p class="pi-summary">${esc(unhash(di.summary || ''))}</p>
-      <div class="pi-tags">${ballChip(di.ballInCourt)}${di.stuckAt ? `<span class="badge plain b-neutral">${esc(t('pi_stuck'))}: ${esc(t('st_' + di.stuckAt))}</span>` : ''}${objChips(di.objections)}<span class="q-intent" title="${esc(t('pi_intent'))}">${'●'.repeat(di.intent || 0)}${'○'.repeat(5 - (di.intent || 0))}</span></div>
+      <div class="pi-tags">${ballChip(bl ? bl.ballInCourt : di.ballInCourt, bl && bl.reason)}${di.stuckAt ? `<span class="badge plain b-neutral">${esc(t('pi_stuck'))}: ${esc(t('st_' + di.stuckAt))}</span>` : ''}${objChips(di.objections)}<span class="q-intent" title="${esc(t('pi_intent'))}">${'●'.repeat(di.intent || 0)}${'○'.repeat(5 - (di.intent || 0))}</span></div>
+      ${ballLine}
       ${di.nextAction ? `<div class="pi-next">${icon('target')}<div><b>${esc(t('pi_nt_' + di.nextAction.type))} ${esc(t('pi_when_' + di.nextAction.when))}</b>${di.nextAction.why ? `<div>${esc(di.nextAction.why)}</div>` : ''}</div></div>` : ''}
       ${di.lastLeadSignal ? `<dl class="kv"><div class="wide"><dt>${esc(t('pi_lastSignal'))}</dt><dd>${esc(unhash(di.lastLeadSignal))}</dd></div></dl>` : ''}
       ${di.objectionDetail ? `<dl class="kv"><div class="wide"><dt>${esc(t('pi_objections'))}</dt><dd>${esc(di.objectionDetail)}</dd></div></dl>` : ''}
       ${scriptBlocks(di.scripts || {})}
       ${(di.evidence || []).length ? `<h4>${esc(t('pi_evidence'))}</h4><ul class="pi-ev">${di.evidence.map((e) => `<li><span class="d">${esc(e.at || '')}</span> ${esc(unhash(e.note || ''))}</li>`).join('')}</ul>` : ''}
       ${(di.dataGaps || []).length ? `<h4>${esc(t('pi_gaps'))}</h4><ul class="pi-ev">${di.dataGaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
-    </div>` : `<p class="muted">${esc(t('pi_noAiYet'))}</p>`;
+    </div>` : `${bl && bl.ballInCourt ? `<div class="pi-tags">${ballChip(bl.ballInCourt, bl.reason)}</div>${ballLine}` : ''}<p class="muted">${esc(t('pi_noAiYet'))}</p>`;
   const tl = (it.timeline || []);
   return head + `
     <div class="stat-row" style="grid-template-columns:repeat(4,minmax(0,1fr))">

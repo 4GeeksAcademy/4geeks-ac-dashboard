@@ -271,3 +271,63 @@ test('ads-sync qualifies Spain leads by stage (strong feedback, offer sent, won)
   await sync.run(); await sync.run();
   assert.deepStrictEqual(got.map((b) => `${b.dealId}:${b.tier}`).sort(), ['1:very_good', '2:good', '2:very_good']);
 });
+
+// ---- "Waiting on us" from facts (Dec 2026: three USA/Spain leads were wrongly flagged) ----
+{
+  const test = require('node:test');
+  const assert = require('node:assert');
+  const C = require('../lib/pipeline/classify');
+  const open = { bucket: 'Active / Other' };
+  const sms = (at, msg) => ({ cdate: at, userid: '63', note: `Outgoing SMS\n SMS ID: 1\nSent via: Natasha\nMessage: ${msg}\nSent by: Admissions 4Geeks` });
+  const tl = (dealNotes, contactNotes = [], activities = []) => C.buildTimeline({ dealNotes, contactNotes, activities, usersById: new Map([['63', { firstName: 'Admissions', lastName: '4Geeks' }], ['1', { firstName: 'Admin' }]]) });
+
+  test('automated SMS cadence with no reply is waiting on the lead, not on us', () => {
+    const t = tl([
+      sms('2026-12-02T19:18:11-06:00', "Hey axel! I'm Natasha from admissions, and I'll be reaching out shortly to walk you through the program."),
+      sms('2026-12-03T11:11:33-06:00', 'Quick question, are you looking to switch careers into AI?'),
+      { cdate: '2026-12-07T12:45:08-06:00', userid: '63', note: 'Outgoing Call (Unanswered)\nCall ID: 1\nCall Source: JustCall Dialer' },
+      sms('2026-12-10T16:02:14-06:00', 'Would a quick call help, or would you rather I answer questions by text?'),
+    ]);
+    const b = C.ballFromTimeline(open, t);
+    assert.strictEqual(b.ball, 'lead'); assert.strictEqual(b.sure, true); assert.strictEqual(b.reason, 'no_reply_yet');
+  });
+
+  test('a 0-second "Answered" call to a phone menu is not a conversation', () => {
+    const t = tl([
+      sms('2026-12-05T19:19:11-06:00', 'Hey aiden!'),
+      { cdate: '2026-12-07T10:32:08-06:00', userid: '63', note: 'Outgoing Call (Answered)\nCall Duration: 00h 00m 00s\nCall Traits: IVR/Multi Level IVR/Extension' },
+      sms('2026-12-07T15:02:23-06:00', 'If a call feels like a lot, I’m happy to answer questions over text too.'),
+    ]);
+    assert.strictEqual(C.ballFromTimeline(open, t).ball, 'lead');
+  });
+
+  test('nobody has reached the lead yet: "new", not waiting on us', () => {
+    const t = tl([], [
+      { cdate: '2026-12-07T15:18:20-06:00', userid: '1', note: 'Here are the most updated locations, URL, and source: madrid-spain' },
+      { cdate: '2026-12-07T15:18:23-06:00', userid: '1', note: 'This contact applied thru the contact form, maybe its not a real lead.' },
+    ], [{ cdate: '2026-12-07T15:18:21-06:00', userid: '0', dataType: '', dataAction: 'add' }]);
+    const b = C.ballFromTimeline(open, t);
+    assert.strictEqual(b.ball, 'new'); assert.strictEqual(b.reason, 'never_contacted');
+  });
+
+  test('the lead texting back after our last touch is waiting on us', () => {
+    const t = tl([sms('2026-12-02T10:00:00-06:00', 'Hi!'), { cdate: '2026-12-03T09:00:00-06:00', userid: '63', note: 'Incoming SMS\nMessage: Yes, what are the payment options?' }]);
+    const b = C.ballFromTimeline(open, t);
+    assert.strictEqual(b.ball, 'rep'); assert.strictEqual(b.sure, true);
+  });
+
+  test('SMS conversation notes read the newest message, and "We replied" flips it', () => {
+    const t = tl([], [{ cdate: '2026-12-03T09:00:00-06:00', mdate: '2026-12-03T15:00:00-06:00', userid: '63',
+      note: 'SMS conversation with Ana\n\n[Incoming , 03:00 PM , Ana , SMS ID: 2]: Can you call me tomorrow?\n\n[Outgoing , 09:00 AM , Admissions 4Geeks , SMS ID: 1]: Hi Ana!' }]);
+    assert.strictEqual(C.ballFromTimeline(open, t).ball, 'rep');
+    assert.strictEqual(C.ballFromTimeline(open, t, { repliedAt: '2026-12-04T10:00:00.000Z' }).ball, 'lead');
+  });
+
+  test('a real call or a rep\'s own note leaves the call to the AI', () => {
+    const t1 = tl([sms('2026-12-02T10:00:00-06:00', 'Hi'), { cdate: '2026-12-03T10:00:00-06:00', userid: '63', note: 'Outgoing Call (Answered)\nCall Duration: 00h 06m 12s' }]);
+    assert.strictEqual(C.ballFromTimeline(open, t1).sure, false);
+    const t2 = tl([{ cdate: '2026-12-03T10:00:00-06:00', userid: '178', note: 'Spoke with her, she wants the financing PDF' }]);
+    assert.strictEqual(C.ballFromTimeline(open, t2).ball, null);
+    assert.strictEqual(C.ballFromTimeline({ bucket: 'Won' }, t2).ball, 'none');
+  });
+}
