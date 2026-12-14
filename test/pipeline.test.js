@@ -355,3 +355,15 @@ test('ads-sync qualifies Spain leads by stage (strong feedback, offer sent, won)
     assert.strictEqual(b.sure, false);
   });
 }
+
+{
+  const test = require('node:test');
+  const assert = require('node:assert');
+  const C = require('../lib/pipeline/classify');
+  test('a rep moving the stage is a touch from us (d_stageid activities)', () => {
+    const t = C.buildTimeline({ activities: [{ cdate: '2026-12-07T12:45:03-06:00', userid: '178', dataType: 'd_stageid', dataAction: '1297', dataOldval: '1319', d_stageid: '1319' }], usersById: new Map([['178', { firstName: 'Natasha' }]]) });
+    assert.strictEqual(t[0].kind, 'stage');
+    assert.strictEqual(C.ballFromTimeline({ bucket: 'Active / Other' }, t).ball, 'lead');
+    assert.strictEqual(C.touchOf({ kind: 'activity', by: 'Natasha', note: 'd_stageid / 1297', at: 'x' }), 'out');
+  });
+}

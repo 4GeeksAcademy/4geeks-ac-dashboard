@@ -206,7 +206,6 @@ function classifyRec(r) {
     if (r.offerSentDate || g === 'f4' || g === 'f5' || PI_PAY_TERMS.test(r.feedback || '')) return 'readyToClose';
     if (!r.assignTo) return 'unassigned';
     if (sum && sum.ballInCourt === 'rep') return 'waitingOnUs';
-    if (sum && sum.ballInCourt === 'new') return 'newToContact';
     if (age != null && age <= 7) return 'newToContact';
     if (GOOD_SCORES.includes(score)) return 'qualifiedNoOffer';
     if (age != null && age > 21) return 'goingCold';
