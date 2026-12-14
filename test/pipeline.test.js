@@ -83,7 +83,7 @@ test('intel: reads conversations, diagnoses once per change, aggregates and hide
   ];
   const calls = [];
   const client = {
-    listDealNotes: async (id) => { calls.push(`notes:${id}`); return [{ note: `note for ${id}`, cdate: '2026-10-15 10:00:00', userid: '1' }]; },
+    listDealNotes: async (id) => { calls.push(`notes:${id}`); return [{ note: `Spoke with lead ${id}: she asked us to call back with the financing options`, cdate: '2026-10-15 10:00:00', userid: '1' }]; },
     listContactNotes: async () => [],
     listDealActivities: async () => [],
     interactive: (fn) => fn(),
@@ -329,5 +329,29 @@ test('ads-sync qualifies Spain leads by stage (strong feedback, offer sent, won)
     const t2 = tl([{ cdate: '2026-12-03T10:00:00-06:00', userid: '178', note: 'Spoke with her, she wants the financing PDF' }]);
     assert.strictEqual(C.ballFromTimeline(open, t2).ball, null);
     assert.strictEqual(C.ballFromTimeline({ bucket: 'Won' }, t2).ball, 'none');
+  });
+}
+
+{
+  const test = require('node:test');
+  const assert = require('node:assert');
+  const C = require('../lib/pipeline/classify');
+  const open = { bucket: 'Active / Other' };
+  const note = (at, text, userid = '178') => ({ cdate: at, userid, note: text });
+  const tl = (n) => C.buildTimeline({ dealNotes: n, usersById: new Map([['178', { firstName: 'Marcia' }]]) });
+  test('rep logs and "stopped answering" notes are our move, not waiting on us', () => {
+    ['WA', 'wa enviado', 'nc', 'pide información y deja de contestar', 'solicita información pero no contesta más', 'Dejo de responder', 'No responde los recontactos'].forEach((txt) => {
+      const b = C.ballFromTimeline(open, tl([note('2026-12-10T10:00:00Z', txt)]));
+      assert.strictEqual(b.ball, 'lead', txt);
+    });
+  });
+  test('automation notes are not touches; win-back email is ours; missed call is theirs', () => {
+    assert.strictEqual(C.ballFromTimeline(open, tl([note('2026-12-10T10:00:00Z', 'Lead Qualification Summary (Preliminary)\nScore: Good')])).ball, 'new');
+    assert.strictEqual(C.ballFromTimeline(open, tl([note('2026-12-10T10:00:00Z', 'Admissions Desk: win-back email "USA Win Back two"')])).ball, 'lead');
+    assert.strictEqual(C.ballFromTimeline(open, tl([note('2026-12-09T10:00:00Z', 'WA'), note('2026-12-10T10:00:00Z', 'Missed Call\nFrom lead')])).ball, 'rep');
+  });
+  test('a note that records what the lead asked still goes to the AI', () => {
+    const b = C.ballFromTimeline(open, tl([note('2026-12-10T10:00:00Z', 'L: Si me puede enviar información sobre la financiación y los horarios, gracias')]));
+    assert.strictEqual(b.sure, false);
   });
 }
