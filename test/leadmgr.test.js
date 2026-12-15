@@ -141,15 +141,30 @@ test('appointment: reminder 15 min before, "what happened" 30 min after', async 
   assert.ok(slack.sent.some((s) => s.thread_ts === nel.ts && /Did the call with Nel happen/.test(s.text)));
 });
 
-test('new Good+ lead: first pass only remembers, later ones are announced to their rep', async () => {
+test('new assignment: first pass only remembers; then every new lead is announced with a first look', async () => {
   const { m, slack, records } = setup();
   await m.runJob('triggers');
   assert.equal(slack.sent.length, 0);
-  records.push({ id: '20', name: 'Ashlee Woods', region: 'USA', pipelineId: '5', bucket: 'Active / Other', ownerId: '178', admissionsScore: 'Very Good', stage: 'Contacted', stageId: '1', contactId: '520' });
+  // History: 20 scored USA leads from campaign 77, 12 of them Good+ (60%) vs a lower market average.
+  for (let i = 0; i < 20; i++) records.push({ id: `h${i}`, name: 'Past', region: 'USA', bucket: 'Lost - Classified', ownerId: '1', campaign: '77', date: '2026-11-01', admissionsScore: i < 12 ? 'Good' : 'Bad' });
+  for (let i = 0; i < 40; i++) records.push({ id: `b${i}`, name: 'Past', region: 'USA', bucket: 'Lost - Classified', ownerId: '1', campaign: '88', date: '2026-11-01', admissionsScore: i < 4 ? 'Good' : 'Bad' });
+  records.push({ id: '20', name: 'Ashlee Woods', region: 'USA', pipelineId: '5', bucket: 'Active / Other', ownerId: '178', campaign: '77', course: 'AI Engineering', scoreBand: 'High engagement', stage: 'New', stageId: '1', contactId: '520' });
+  records.push({ id: '21', name: 'Scored One', region: 'USA', pipelineId: '5', bucket: 'Active / Other', ownerId: '178', admissionsScore: 'Very Good', stage: 'New', stageId: '1', contactId: '521' });
+  // Reassignment counts as new for the new owner.
+  records.find((r) => r.id === '15').ownerId = '155';
+  const out = await m.runJob('triggers');
+  assert.equal(out.newAssigned, 3);
+  const ash = slack.sent.find((s) => /New lead assigned: Ashlee W\./.test(s.text));
+  assert.equal(ash.channel, 'CNAT');
+  assert.match(ash.text, /🟢 Looks promising — \*first look:\* 60% of 20 past leads from this campaign were scored Good\+ \(USA average 2\d%\)/);
+  assert.match(ash.text, /Email engagement: High engagement/);
+  assert.match(ash.text, /Not scored yet/);
+  assert.match(slack.sent.find((s) => /Scored One|Scored O\./.test(s.text)).text, /Scored \*Very Good\*/);
+  assert.ok(slack.sent.some((s) => s.channel === 'CELI' && /Other R\./.test(s.text)));
+  // Nothing repeats.
+  slack.sent.length = 0;
   await m.runJob('triggers');
-  const msg = slack.sent.find((s) => /New Very Good lead/.test(s.text));
-  assert.equal(msg.channel, 'CNAT');
-  assert.match(msg.text, /Ashlee W\./);
+  assert.equal(slack.sent.filter((s) => /New lead assigned/.test(s.text)).length, 0);
 });
 
 test('messages outside a thread: command, name match, or ask which lead', async () => {
