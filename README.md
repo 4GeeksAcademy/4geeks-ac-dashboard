@@ -366,3 +366,21 @@ Channels (`lib/attribution/channel.js`): gclid = Google Ads even without UTMs; f
 - **Intelligence → Sales → "Actividad diaria · España"** (`lib/pipeline/sales-activity.js`, `public/sales-activity.js`, `GET /api/sales-activity?from&to`): per rep and per day, with the same definitions as the Spain team's sheet `spain_db_dynamic` (tab `admisiones_spain`): calls made (outbound), pick-ups (outbound ANSWERED), active conversations (answered, >15 s in call), calls >15 min, pick-up and active rates, talk / connected time; offers by the deal's `offer_sent_date`, split by `has_offer` (Strong / Soft / Super soft); sales = Won by `won_date` (by course FS/DS/CS/AI); new leads (duplicates = title "DUP -"); enrollments from the Enrollments section. Madrid days.
 - **Calls** come from Ringover through n8n ("Ringover calls → Marketing Hub", using the n8n RingOver account): the Hub posts `{from, to}` to `RINGOVER_WEBHOOK_URL` with its key; n8n confirms the key at `/api/sales-activity/verify` and answers with the calls. Stored per Madrid day; last 3 days refreshed every 30 min, 45 days filled on start.
 - **Briefing**: every day at 21:00 Madrid (`BRIEF_HOUR_MADRID`) the Hub posts that day's summary (Spanish) to `BRIEF_WEBHOOK_URL` (n8n "Daily briefing → Slack"), once per day; n8n posts it only after the Hub confirms it is sending that day's briefing. Admins can preview or send it from the block.
+
+## Lali · Lead Manager (Dec 2026)
+
+`lib/leadmgr/` — Lali works each admissions rep's leads with them in a private 1-1
+Slack channel (Marcelo and Valentina are members). Weekdays, New York time:
+08:30 brief to leadership · 09:00 each rep's ranked leads, one thread per lead ·
+during the day follow-ups, appointment reminders (15 min before) and checks (30 min
+after), new Good+ lead alerts, JustCall call/text nudges · 17:30 check-in · 18:30 recap.
+
+Reps answer in the lead's thread (no @Lali). Lali proposes ActiveCampaign updates
+(note, stage, Admission score, lost, a few deal fields) and **writes only after the rep
+or a lead clicks Save**. Every write is in `pipeline_actions` (`leadmgr_*`, with before/after).
+
+Env (Hub): `LEADMGR_MODE` (off | shadow | live), `SLACK_BOT_TOKEN` (Lali's),
+`LEADMGR_SHARED_SECRET`, `LEADMGR_CHANNELS` ("eli:C…,natasha:C…,veronica:C…"),
+`LEADMGR_LEADERSHIP_CHANNEL`, optional `LEADMGR_TEAM_CHANNEL`, `LEADMGR_*_AT` times.
+Env (Lali): `HUB_URL`, `LEADMGR_SHARED_SECRET`.
+Preview without sending: `POST /api/leadmgr/run {"job":"agenda"|"brief"|"recap"|"checkin"}` (admin).
