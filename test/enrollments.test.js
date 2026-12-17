@@ -159,6 +159,46 @@ test('USA sheet: rows written by the n8n won sync land in the AC won month, once
   assert.equal(by('bonnie@x.com')[0].converted, '2026-11-08');
   assert.equal(by('bonnie@x.com')[0].price, 14352);
   assert.equal(by('7haus7@x.com').length, 1);
-  assert.deepEqual([by('7haus7@x.com')[0].converted, by('7haus7@x.com')[0].source, by('7haus7@x.com')[0].price, by('7haus7@x.com')[0].monthly], ['2026-10-29', 'instagram', 14352, null]);
+  assert.deepEqual([by('7haus7@x.com')[0].converted, by('7haus7@x.com')[0].source, by('7haus7@x.com')[0].price, by('7haus7@x.com')[0].monthly], ['2026-11-08', 'instagram', 14352, null]); // the sync's write date, not the placeholder's deal-created DATE
   assert.equal(by('ari@x.com').length, 2);
+});
+
+test('USA sheet: a synced row without the AC won time is dated by the sync, not by the lead date', async () => {
+  const body = JSON.stringify([
+    { row_number: 133, col_1: '', EMAIL: 'quincy@x.com', CREATED: '2026-12-07T15:16:32-06:00', PROGRAM: 'ai-engineering', 'CONV TIME': '', 'ENR PLAN': 'Regular Program', 'TICKET AMT': '$960,000.00', DATE: '2026-03-03 10:37:17' },
+    { row_number: 134, col_1: '', EMAIL: 'jaime@x.com', CREATED: '2026-12-16T17:20:09-06:00', PROGRAM: 'ai-engineering', 'CONV TIME': '', 'ENR PLAN': 'Job Guarantee USA', 'TICKET AMT': '$915,050.00', DATE: '2026-11-26 21:45:49' },
+  ]);
+  const rows = await fetchUsaSheet({ url: 'http://feed', fetchImpl: async () => ({ ok: true, text: async () => body }) });
+  assert.deepEqual(rows.map((r) => [r.email, r.converted, r.price]), [['quincy@x.com', '2026-12-07', 9600], ['jaime@x.com', '2026-12-16', 9150.5]]);
+});
+
+test('USA: synced rows from other pipelines are skipped; USA wins missing from the sheet come from AC', async () => {
+  const client = stubClient();
+  const base = client.listDealsWithCustomFields.bind(client);
+  client.listDealsWithCustomFields = async (f) => {
+    const r = await base(f);
+    if (f.group === '5') {
+      r.deals = [...r.deals, { id: '50', group: '5', stage: '965', status: '1', contact: '99', owner: '8', value: '1300000', currency: 'usd', cdate: '2026-02-20T08:48:04-06:00', edate: '2026-11-03T10:00:00-06:00', mdate: '2026-11-03T10:00:00-06:00' }];
+    }
+    return r;
+  };
+  const enr = createEnrollments({
+    client,
+    usaFromSheet: true,
+    usaFeed: async () => [
+      { sheetRow: 2, email: 'a@b.com', created: null, converted: '2026-10-07', program: 'AI Engineering', plan: 'Regular Program', price: 15940, sync: true },
+      { sheetRow: 3, email: 'latam@x.com', created: null, converted: '2026-12-09', program: 'AI Engineering', plan: 'Plan Apoyo profesional', price: 3295, sync: true },
+    ],
+    getLookups: () => ({ usersById: users, stagesById: stages }),
+    getMainRecords: () => [],
+    getContactCaches: () => ({ contactsById: new Map([['11', { id: '11', email: 'a@b.com' }], ['99', { id: '99', email: 'missing@x.com' }]]), fieldValuesById: new Map([['11', []], ['99', []]]) }),
+  });
+  await enr.refresh();
+  const usa = enr.get().rows.filter((r) => r.region === 'USA');
+  assert.ok(!usa.some((r) => r.email === 'latam@x.com'));
+  assert.ok(usa.some((r) => r.email === 'a@b.com' && r.sourceSystem === 'sheet'));
+  const gap = usa.find((r) => r.email === 'missing@x.com');
+  assert.ok(gap, 'USA win missing from the sheet is counted from AC');
+  assert.equal(gap.sourceSystem, 'activecampaign');
+  assert.equal(gap.converted, '2026-11-03');
 });
