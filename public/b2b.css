@@ -74,3 +74,8 @@
 .b2-stage-list{display:flex;flex-wrap:wrap;gap:6px;}
 
 @media (max-width:760px){ .b2-cards{grid-template-columns:1fr;} .b2-search{flex:1 1 100%;} }
+
+.b2-eng{display:inline-flex;gap:6px;font-size:11px;font-weight:700;color:var(--blue-ink);background:var(--blue-soft);border-radius:999px;padding:2px 8px;white-space:nowrap;vertical-align:middle;}
+.b2-engbox{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:12px;}
+.b2-engbox small{flex-basis:100%;font-size:11.5px;}
+.b2-ev.ev-email_click::before,.b2-ev.ev-site_visit::before,.b2-ev.ev-form::before{border-color:var(--blue);background:var(--blue);}

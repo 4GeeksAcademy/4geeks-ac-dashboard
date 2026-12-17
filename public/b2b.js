@@ -16,7 +16,8 @@ const B2_STR = {
     kind_company: 'Company', kind_recruiter: 'Recruiter', kind_investor: 'Investor', kind_institution: 'Institution',
     sent_positive: 'Positive', sent_neutral: 'Neutral', sent_negative: 'Negative', sent_unread: 'Unread (X Chat)',
     cr_no_reply: 'No reply', cr_bounced: 'Bounced', cr_no_channel: 'No way to reach', cr_draft_expired: 'Draft never approved', cr_do_not_contact: 'Do not contact', cr_duplicate: 'Duplicate', cr_other: 'Other',
-    why_send_profiles: 'They said yes — send profiles', why_book_call: 'They want a call / partnership', why_move_forward: 'Interested — move it forward', why_unread_reply: 'Unread reply in X Chat', why_answer_reply: 'They replied — answer', why_meeting: 'Meeting', why_due: 'Next step due', why_chase_feedback: 'Profiles sent — ask for feedback', why_send_approved: 'Approved but never sent',
+    why_send_profiles: 'They said yes — send profiles', why_book_call: 'They want a call / partnership', why_move_forward: 'Interested — move it forward', why_unread_reply: 'Unread reply in X Chat', why_answer_reply: 'They replied — answer', why_meeting: 'Meeting', why_due: 'Next step due', why_chase_feedback: 'Profiles sent — ask for feedback', why_send_approved: 'Approved but never sent', why_inbound: 'New request from the website — reply today', why_engaged: 'Opened, clicked or visited — follow up now', why_follow_up_due: 'No reply yet — follow-up due',
+    ev_form: 'Website form', ev_email_open: 'Opened the email', ev_email_click: 'Clicked a link', ev_site_visit: 'Visited the website', inbound: 'Inbound', opens: 'opens', clicks: 'clicks', visits: 'site visits', engagement: 'Engagement', engNote: 'Opens are a signal, not proof: some mail apps load images automatically. Clicks and visits are reliable.',
     queueEmpty: 'Nothing waiting on us. 🎉', lastTouch: 'last touch', ago: '{n}d ago', today: 'today', open: 'Open', more: '+{n} more', none: '—', closedLost: 'Closed & lost',
     stage: 'Stage', track: 'Track', kind: 'Type', owner: 'Owner', nextStep: 'Next step', nextDue: 'Due', sentiment: 'Their mood', closeReason: 'Why closed', value: 'Deal value (USD)', website: 'Website',
     contact: 'Contact', name: 'Name', title: 'Title', email: 'Email', x: 'X handle', roles: 'What they are hiring / need', location: 'Location', channel: 'Channel', email_ch: 'Email', x_dm: 'X DM',
@@ -38,7 +39,8 @@ const B2_STR = {
     kind_company: 'Empresa', kind_recruiter: 'Reclutador', kind_investor: 'Inversor', kind_institution: 'Institución',
     sent_positive: 'Positiva', sent_neutral: 'Neutral', sent_negative: 'Negativa', sent_unread: 'Sin leer (X Chat)',
     cr_no_reply: 'Sin respuesta', cr_bounced: 'Rebotó', cr_no_channel: 'Sin forma de contactar', cr_draft_expired: 'Borrador nunca aprobado', cr_do_not_contact: 'No contactar', cr_duplicate: 'Duplicada', cr_other: 'Otro',
-    why_send_profiles: 'Dijeron que sí — enviar perfiles', why_book_call: 'Quieren una llamada / alianza', why_move_forward: 'Interesados — avanzar', why_unread_reply: 'Respuesta sin leer en X Chat', why_answer_reply: 'Respondieron — contestar', why_meeting: 'Reunión', why_due: 'Próximo paso vencido', why_chase_feedback: 'Perfiles enviados — pedir feedback', why_send_approved: 'Aprobado pero nunca enviado',
+    why_send_profiles: 'Dijeron que sí — enviar perfiles', why_book_call: 'Quieren una llamada / alianza', why_move_forward: 'Interesados — avanzar', why_unread_reply: 'Respuesta sin leer en X Chat', why_answer_reply: 'Respondieron — contestar', why_meeting: 'Reunión', why_due: 'Próximo paso vencido', why_chase_feedback: 'Perfiles enviados — pedir feedback', why_send_approved: 'Aprobado pero nunca enviado', why_inbound: 'Nueva solicitud desde la web — responder hoy', why_engaged: 'Abrió, hizo clic o visitó — hacer seguimiento ya', why_follow_up_due: 'Sin respuesta — toca seguimiento',
+    ev_form: 'Formulario web', ev_email_open: 'Abrió el email', ev_email_click: 'Hizo clic en un enlace', ev_site_visit: 'Visitó la web', inbound: 'Entrante', opens: 'aperturas', clicks: 'clics', visits: 'visitas', engagement: 'Interacción', engNote: 'Las aperturas son una señal, no una prueba: algunas apps de correo cargan las imágenes solas. Clics y visitas son fiables.',
     queueEmpty: 'Nada pendiente de nuestro lado. 🎉', lastTouch: 'último contacto', ago: 'hace {n}d', today: 'hoy', open: 'Abrir', more: '+{n} más', none: '—', closedLost: 'Cerradas y perdidas',
     stage: 'Etapa', track: 'Línea', kind: 'Tipo', owner: 'Responsable', nextStep: 'Próximo paso', nextDue: 'Fecha', sentiment: 'Su tono', closeReason: 'Motivo de cierre', value: 'Valor (USD)', website: 'Web',
     contact: 'Contacto', name: 'Nombre', title: 'Cargo', email: 'Email', x: 'Usuario de X', roles: 'Qué buscan / necesitan', location: 'Ubicación', channel: 'Canal', email_ch: 'Email', x_dm: 'DM de X',
@@ -67,6 +69,7 @@ async function b2Json(url, opts) {
 const b2Days = (d) => { if (!d) return null; return Math.max(0, Math.round((Date.now() - new Date(d + 'T12:00:00').getTime()) / 86400000)); };
 const b2Ago = (d) => { const n = b2Days(d); return n === null ? '—' : n === 0 ? b2('today') : b2('ago', { n }); };
 const b2Pill = (o) => `<span class="b2-stage ${B2_STAGE_CLASS[o.stage] || ''}">${esc(b2Stage(o.stage, o.track))}</span>`;
+const b2Eng = (e) => { if (!e) return ''; const p = [e.opens && `👁 ${e.opens}`, e.clicks && `🔗 ${e.clicks}`, e.visits && `🌐 ${e.visits}`].filter(Boolean); return p.length ? `<span class="b2-eng" title="${esc(`${e.opens || 0} ${b2('opens')} · ${e.clicks || 0} ${b2('clicks')} · ${e.visits || 0} ${b2('visits')}`)}">${p.join(' ')}</span>` : ''; };
 const b2Track = (t) => `<span class="b2-track t-${esc(t)}">${esc(b2('track_' + t))}</span>`;
 
 async function renderB2b(el) {
@@ -75,6 +78,8 @@ async function renderB2b(el) {
     const [meta, data] = await Promise.all([b2Json('/api/b2b/meta'), b2Json('/api/b2b/orgs')]);
     B2.meta = meta; B2.orgs = data.orgs; B2.queue = data.queue;
     b2Draw(el);
+    const deep = new URLSearchParams(location.search).get('org');
+    if (deep && B2.orgs.some((o) => o.id === deep)) b2Open(el, deep);
   } catch (e) { el.innerHTML = `<div class="panel state-card">${icon('alert')}<p>${esc(e.message)}</p></div>`; }
 }
 window.renderB2b = renderB2b;
@@ -147,13 +152,13 @@ function b2Act(body, rows) {
   const items = B2.queue.filter((x) => ids.has(x.id));
   if (!items.length) { body.innerHTML = `<div class="panel state-card">${icon('check')}<p>${esc(b2('queueEmpty'))}</p></div>`; return; }
   const groups = {}; items.forEach((x) => (groups[x.why] = groups[x.why] || []).push(by[x.id]));
-  const order = ['send_profiles', 'book_call', 'move_forward', 'answer_reply', 'unread_reply', 'meeting', 'due', 'chase_feedback', 'send_approved'];
+  const order = ['inbound', 'send_profiles', 'book_call', 'move_forward', 'engaged', 'answer_reply', 'unread_reply', 'meeting', 'due', 'chase_feedback', 'send_approved', 'follow_up_due'];
   body.innerHTML = order.filter((w) => groups[w]).map((w) => `
     <div class="panel b2-group"><div class="panel-head"><h3>${esc(b2('why_' + w))} <span class="count-tag">${groups[w].length}</span></h3></div>
       <div class="b2-cards">${groups[w].map((o) => `
         <div class="b2-card" data-org="${o.id}">
           <div class="b2-card-top"><b class="b2-name">${esc(o.name)}</b>${b2Pill(o)}</div>
-          <div class="b2-card-sub">${b2Track(o.track)}${o.contact.name ? `<span>${icon('user')}${esc(o.contact.name)}${o.contact.title ? ` · ${esc(o.contact.title)}` : ''}</span>` : ''}</div>
+          <div class="b2-card-sub">${o.inbound ? `<span class="b2-stage b2-hot">${esc(b2('inbound'))}</span>` : ''}${b2Track(o.track)}${b2Eng(o.eng)}${o.contact.name ? `<span>${icon('user')}${esc(o.contact.name)}${o.contact.title ? ` · ${esc(o.contact.title)}` : ''}</span>` : ''}</div>
           ${o.next_step ? `<div class="b2-next">${icon('flag')}<span>${esc(o.next_step)}</span></div>` : ''}
           <div class="b2-card-foot"><span class="muted">${icon('clock')}${esc(b2('lastTouch'))} ${esc(b2Ago(o.last_touch_at))}${o.next_due ? ` · ${esc(b2('nextDue'))} ${esc(o.next_due)}` : ''}</span>${b2OwnerSelect(o)}</div>
         </div>`).join('')}</div></div>`).join('');
@@ -163,7 +168,7 @@ function b2Board(body, rows) {
   const MAX = 40;
   const col = (s) => { const list = rows.filter((o) => o.stage === s).sort((a, b) => String(b.last_touch_at).localeCompare(String(a.last_touch_at)));
     return `<div class="b2-col"><div class="b2-col-h">${esc(b2('stage_' + s))}<span class="count-tag">${list.length}</span></div>
-      ${list.slice(0, MAX).map((o) => `<div class="b2-mini" data-org="${o.id}"><b>${esc(o.name)}</b><span class="muted">${esc(b2('track_' + o.track))} · ${esc(b2Ago(o.last_touch_at))}${o.owner ? ` · ${esc(o.owner)}` : ''}</span></div>`).join('')}
+      ${list.slice(0, MAX).map((o) => `<div class="b2-mini" data-org="${o.id}"><b>${esc(o.name)} ${b2Eng(o.eng)}</b><span class="muted">${esc(b2('track_' + o.track))} · ${esc(b2Ago(o.last_touch_at))}${o.owner ? ` · ${esc(o.owner)}` : ''}</span></div>`).join('')}
       ${list.length > MAX ? `<div class="b2-more" data-more="${s}">${esc(b2('more', { n: list.length - MAX }))}</div>` : ''}</div>`; };
   const exits = {}; rows.filter((o) => ['lost', 'closed'].includes(o.stage)).forEach((o) => { const k = o.stage === 'lost' ? 'stage_lost' : 'cr_' + (o.close_reason || 'other'); exits[k] = (exits[k] || 0) + 1; });
   body.innerHTML = `<div class="b2-board">${['prospect', ...B2_BOARD].map(col).join('')}</div>
@@ -182,7 +187,7 @@ function b2Table(body, rows) {
     <div class="panel-head"><h3>${esc(b2('count', { n: list.length.toLocaleString() }))}${B2.stageFilter ? ` · ${esc(b2('stage_' + B2.stageFilter))} <button class="btn ghost sm" id="b2-clear-stage">${icon('x')}</button>` : ''}</h3>
       <select class="ps-select" id="b2-stage-f"><option value="">${esc(b2('stage'))}: ${esc(b2('anyStage'))}</option>${B2.meta.stages.map((s) => `<option value="${s}" ${B2.stageFilter === s ? 'selected' : ''}>${esc(b2('stage_' + s))}</option>`).join('')}</select></div>
     <div class="tablewrap"><table class="b2-table"><thead><tr><th>${esc(b2('name'))}</th><th>${esc(b2('track'))}</th><th>${esc(b2('stage'))}</th><th>${esc(b2('contact'))}</th><th>${esc(b2('owner'))}</th><th>${esc(b2('lastTouch'))}</th><th>${esc(b2('nextStep'))}</th></tr></thead>
-    <tbody>${slice.map((o) => `<tr class="clickable" data-org="${o.id}"><td><b>${esc(o.name)}</b><div class="muted hub-small">${esc(o.roles)}</div></td><td>${esc(b2('track_' + o.track))}</td><td>${b2Pill(o)}${o.stage === 'closed' && o.close_reason ? `<div class="muted hub-small">${esc(b2('cr_' + o.close_reason))}</div>` : ''}</td><td>${esc(o.contact.name || '—')}<div class="muted hub-small">${esc(o.contact.title)}</div></td><td>${esc(o.owner || '—')}</td><td>${esc(b2Ago(o.last_touch_at))}</td><td class="hub-wrap">${esc(o.next_step || '')}</td></tr>`).join('')}</tbody></table></div>
+    <tbody>${slice.map((o) => `<tr class="clickable" data-org="${o.id}"><td><b>${esc(o.name)}</b> ${b2Eng(o.eng)}<div class="muted hub-small">${esc(o.roles)}</div></td><td>${esc(b2('track_' + o.track))}</td><td>${b2Pill(o)}${o.stage === 'closed' && o.close_reason ? `<div class="muted hub-small">${esc(b2('cr_' + o.close_reason))}</div>` : ''}</td><td>${esc(o.contact.name || '—')}<div class="muted hub-small">${esc(o.contact.title)}</div></td><td>${esc(o.owner || '—')}</td><td>${esc(b2Ago(o.last_touch_at))}</td><td class="hub-wrap">${esc(o.next_step || '')}</td></tr>`).join('')}</tbody></table></div>
     ${pages > 1 ? `<div class="pager"><button class="btn ghost sm" id="b2-prev" ${B2.page <= 1 ? 'disabled' : ''}>‹</button><span>${esc(b2('page', { p: B2.page, n: pages }))}</span><button class="btn ghost sm" id="b2-next" ${B2.page >= pages ? 'disabled' : ''}>›</button></div>` : ''}
   </div>`;
   const el = body.closest('.view');
@@ -202,11 +207,12 @@ async function b2Open(el, id) {
   const quick = ['reply', 'our_reply', 'meeting_booked', 'meeting_held', o.track === 'talent' ? 'profiles_sent' : 'proposal_sent', 'won', 'lost', 'note'];
   const dr = hubDrawer(`<div class="dr-head"><div class="dr-titles"><h2>${esc(o.name)}</h2><div class="lead-meta">${b2Pill(o)}${b2Track(o.track)}<span class="badge b-other">${esc(b2('kind_' + (o.kind || 'company')))}</span>${o.website ? link(o.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''), o.website) : ''}</div></div><button class="icon-btn" data-close>${icon('x')}</button></div>
   <div class="dr-body hub-form" id="b2-form">
+    ${o.eng ? `<div class="b2-engbox"><b>${esc(b2('engagement'))}</b><span>👁 ${o.eng.opens || 0} ${esc(b2('opens'))}</span><span>🔗 ${o.eng.clicks || 0} ${esc(b2('clicks'))}</span><span>🌐 ${o.eng.visits || 0} ${esc(b2('visits'))}</span><small class="muted">${esc(b2('engNote'))}</small></div>` : ''}
     <div class="b2-log panel-inset">
       <div class="b2-sec-h">${icon('note')}${esc(b2('log'))}</div>
       <div class="b2-quick">${quick.map((q) => `<button class="btn ghost sm" data-quick="${q}">${esc(b2('ev_' + q))}</button>`).join('')}</div>
       <div class="hub-grid" id="b2-log-form" hidden>
-        ${hf('type', b2('logType'), 'note', { opts: m.event_types.filter((x) => !['stage_change', 'import', 'found'].includes(x)).map((x) => [x, b2('ev_' + x)]) })}
+        ${hf('type', b2('logType'), 'note', { opts: m.event_types.filter((x) => !['stage_change', 'import', 'found', 'form', 'email_open', 'email_click', 'site_visit'].includes(x)).map((x) => [x, b2('ev_' + x)]) })}
         ${hf('at', b2('logAt'), new Date().toISOString().slice(0, 10), { type: 'date' })}
         <div class="hub-f full" id="b2-sent-wrap" hidden>${hf('sentiment', b2('sentiment'), 'positive', { opts: opt(m.sentiments, 'sent_') })}</div>
         ${hf('text', b2('logText'), '', { rows: 4, full: true })}
