@@ -181,6 +181,36 @@ test('messages outside a thread: command, name match, or ask which lead', async 
   assert.equal((await m.inbound({ channel: 'CRANDOM', user: 'UELI', text: 'hi', ts: '8' })).handled, false);
 });
 
+test('questions outside a lead thread: leadership and reps get an answer from the snapshot', async () => {
+  const { m, slack } = setup({ mode: 'shadow' });
+  const asked = [];
+  m._brain.answer = async (q) => { asked.push(q); return `answer ${asked.length}`; };
+  // Leadership: a top-level @Lali question covers every rep.
+  const r = await m.inbound({ channel: 'CLEAD', user: 'UBOSS', text: 'can you give me USA leads updates?', ts: '50.1' });
+  assert.equal(r.asked, true);
+  assert.deepStrictEqual(asked[0].snapshot.reps.map((x) => x.rep), ['Eli', 'Natasha']);
+  assert.ok(asked[0].snapshot.reps[0].leads.some((l) => l.name === 'Nel W.' && /financing/.test(l.summary)));
+  assert.equal(asked[0].asker, 'someone');
+  const reply = slack.sent.find((s) => s.text === 'answer 1');
+  assert.equal(reply.thread_ts, '50.1');
+  // A follow-up in the same thread carries the conversation.
+  await m.inbound({ channel: 'CLEAD', user: 'UBOSS', text: 'and Natasha?', ts: '50.3', thread_ts: '50.1' });
+  assert.equal(asked[1].history.length, 2);
+  // Someone who isn't a leader is ignored in the leadership channel.
+  assert.equal((await m.inbound({ channel: 'CLEAD', user: 'UELI', text: 'hi', ts: '51' })).handled, false);
+});
+
+test('a rep asking a general question gets an answer about their own leads only', async () => {
+  const { m, slack } = setup();
+  const asked = [];
+  m._brain.answer = async (q) => { asked.push(q); return 'Start with Jarek.'; };
+  await m.inbound({ channel: 'CELI', user: 'UELI', text: 'what should I do first today?', ts: '60' });
+  assert.deepStrictEqual(asked[0].snapshot.reps.map((x) => x.rep), ['Eli']);
+  assert.equal(slack.sent.find((s) => s.text === 'Start with Jarek.').thread_ts, '60');
+  await m.inbound({ channel: 'CELI', user: 'UELI', text: 'and after that?', ts: '62', thread_ts: '60' });
+  assert.equal(asked.length, 2);
+});
+
 test('brief, check-in and recap read from the conversation state', async () => {
   const { m, slack, setNow } = setup();
   await m.runJob('agenda', { send: true, repKey: 'eli' });
