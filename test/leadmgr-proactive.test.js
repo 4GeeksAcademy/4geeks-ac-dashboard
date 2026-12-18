@@ -307,3 +307,35 @@ test('calendar: Calendly booking on the rep calendar becomes an appointment; mov
   assert.equal(check.reps[0].calendar, 'eli@4geeks.com');
   t = NOW;
 });
+
+test('reps in other time zones: morning list at 9:00 their time, nudges in their hours, their clock in messages', async () => {
+  const SEB = { key: 'sebastian', name: 'Sebastián', acUserId: '158', slackUserId: 'USEB', regions: ['Spain'], tz: 'Europe/Madrid', channel: 'CSEB' };
+  const NOCH = { key: 'paula', name: 'Paula', acUserId: '73', slackUserId: 'UPAU', regions: ['LATAM'], tz: 'America/Caracas' };
+  const records = [{ id: '70', name: 'Ana Ruiz', region: 'Spain', pipelineId: '16', bucket: 'Active / Other', ownerId: '158', admissionsScore: 'Good', stage: 'Contacted', stageId: '1', contactId: '570' }];
+  const cfg = { ...cfg0, reps: [ELI, SEB, NOCH], leaders: [], leadershipChannel: 'CLEAD', slackToken: 'x', mode: 'live' };
+  const slack = fakeSlack();
+  const MAD9 = Date.parse('2026-12-16T08:00:00Z'); // Wed 09:00 Madrid = 03:00 New York
+  let t = MAD9 - 30 * MIN;
+  const cal = { async events() { return []; }, clientEmail: 'x' };
+  const m = createLeadManager({ cfg, store: memStore(), slack, brain: { async interpret() { return clean({ reply: 'ok', proposals: [] }); } }, client: { async listDealNotes() { return []; }, async listContactNotes() { return []; } }, calendar: cal, intel: null, getRecords: () => records, getLookups: () => ({ stagesById, usersById: new Map() }), log: quiet, now: () => t });
+  // Paula has no channel yet: not active in live mode, but her calendar is still checked.
+  assert.deepStrictEqual(m.status().reps.map((r) => [r.key, r.active]), [['eli', true], ['sebastian', true], ['paula', false]]);
+  assert.equal((await m.calendarCheck()).reps.length, 3);
+  await m.tick();
+  assert.equal(slack.sent.length, 0); // 08:30 Madrid: nothing yet
+  t = MAD9 + MIN;
+  await m.tick();
+  assert.ok(slack.sent.some((s) => s.channel === 'CSEB' && /Good morning Sebastián/.test(s.text)));
+  assert.ok(!slack.sent.some((s) => s.channel === 'CELI')); // 03:01 in New York
+  // A text at 10:00 Madrid shows as 10:00 AM for him; the nudge comes in his working hours.
+  const row = m._state.deals.get('70');
+  row.signal = { at: new Date(MAD9 + 60 * MIN).toISOString(), how: 'texted' };
+  t = MAD9 + 80 * MIN;
+  await m._proactive.signalCheck();
+  assert.ok(slack.sent.some((s) => s.channel === 'CSEB' && /Ana texted 20 min ago/.test(s.text)));
+  t = Date.parse('2026-12-16T21:00:00Z'); // 22:00 Madrid
+  row.signal = { at: new Date(t - 60 * MIN).toISOString(), how: 'called' };
+  const before = slack.sent.length;
+  await m._proactive.signalCheck();
+  assert.equal(slack.sent.length, before);
+});
