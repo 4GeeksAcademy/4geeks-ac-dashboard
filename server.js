@@ -1883,6 +1883,17 @@ const leadMgr = createLeadManager({
     if (!process.env.GA_BQ_KEY || process.env.LEADMGR_CALENDAR === 'off') return null;
     try { return require('./lib/leadmgr/calendar').createCalendar({ key: process.env.GA_BQ_KEY }); } catch (e) { console.warn('[leadmgr] calendar off:', e.message); return null; }
   })(),
+  outreach: (() => {
+    // Texts and emails to leads, sent as the rep after they click Send.
+    const O = require('./lib/leadmgr/outreach');
+    const out = {};
+    if (process.env.JUSTCALL_API_KEY && process.env.JUSTCALL_API_SECRET) out.sms = O.createJustCall({ apiKey: process.env.JUSTCALL_API_KEY, apiSecret: process.env.JUSTCALL_API_SECRET });
+    if (process.env.GA_BQ_KEY && process.env.LEADMGR_GMAIL === 'on') {
+      try { out.email = O.createGmail({ key: process.env.GA_BQ_KEY }); } catch (e) { console.warn('[leadmgr] gmail off:', e.message); }
+    }
+    console.log(`[leadmgr] outreach: texts ${out.sms ? 'on (JustCall)' : 'off (set JUSTCALL_API_KEY and JUSTCALL_API_SECRET)'} · emails ${out.email ? 'on (Gmail)' : 'off (set LEADMGR_GMAIL=on after adding gmail.send to the delegation)'}`);
+    return out;
+  })(),
 });
 mountLeadManagerRoutes(app, { manager: leadMgr, cfg: leadMgrCfg, requireAdmin: auth.requireAdmin });
 if (client) leadMgr.start();
