@@ -1860,4 +1860,31 @@ app.post('/api/weekly-report/ask', requireAuth, async (req, res) => {
 app.get('/api/weekly-report/status', auth.requireAdmin, (req, res) => res.json(weeklyReport.status()));
 if (client) weeklyReport.start();
 
+// ---------------------------------------------------------------------------
+// Lali · Lead Manager: works each admissions rep's leads with them in a 1-1
+// Slack channel, proposes ActiveCampaign updates they confirm with a click,
+// and sends the 8:30 brief and 6:30pm recap. lib/leadmgr/
+// ---------------------------------------------------------------------------
+const { loadConfig: loadLeadMgrConfig } = require('./lib/leadmgr/config');
+const { createLeadManager } = require('./lib/leadmgr/manager');
+const { createSlack } = require('./lib/leadmgr/slack');
+const { createBrain } = require('./lib/leadmgr/brain');
+const { mountLeadManagerRoutes } = require('./lib/leadmgr/routes');
+const leadMgrCfg = loadLeadMgrConfig();
+const leadMgr = createLeadManager({
+  cfg: { ...leadMgrCfg, acAppUrl: AC_APP_URL || leadMgrCfg.acAppUrl },
+  store: createPipelineStore(),
+  slack: createSlack({ token: leadMgrCfg.slackToken }),
+  brain: createBrain({ callClaude: (args) => callClaude(args) }),
+  client, intel: pipelineIntel,
+  getRecords: () => cache.records, getLookups: () => lookups, patchRecord,
+  calendar: (() => {
+    // Reps' calendars through the GA service account (domain-wide delegation, calendar.readonly).
+    if (!process.env.GA_BQ_KEY || process.env.LEADMGR_CALENDAR === 'off') return null;
+    try { return require('./lib/leadmgr/calendar').createCalendar({ key: process.env.GA_BQ_KEY }); } catch (e) { console.warn('[leadmgr] calendar off:', e.message); return null; }
+  })(),
+});
+mountLeadManagerRoutes(app, { manager: leadMgr, cfg: leadMgrCfg, requireAdmin: auth.requireAdmin });
+if (client) leadMgr.start();
+
 app.listen(PORT, () => console.log(`4Geeks AC dashboard listening on :${PORT}`));
