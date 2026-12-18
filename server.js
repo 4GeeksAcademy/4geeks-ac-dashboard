@@ -1878,6 +1878,11 @@ const leadMgr = createLeadManager({
   brain: createBrain({ callClaude: (args) => callClaude(args) }),
   client, intel: pipelineIntel,
   getRecords: () => cache.records, getLookups: () => lookups, patchRecord,
+  calendar: (() => {
+    // Reps' calendars through the GA service account (domain-wide delegation, calendar.readonly).
+    if (!process.env.GA_BQ_KEY || process.env.LEADMGR_CALENDAR === 'off') return null;
+    try { return require('./lib/leadmgr/calendar').createCalendar({ key: process.env.GA_BQ_KEY }); } catch (e) { console.warn('[leadmgr] calendar off:', e.message); return null; }
+  })(),
 });
 mountLeadManagerRoutes(app, { manager: leadMgr, cfg: leadMgrCfg, requireAdmin: auth.requireAdmin });
 if (client) leadMgr.start();

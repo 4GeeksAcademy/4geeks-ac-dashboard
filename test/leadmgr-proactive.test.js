@@ -278,3 +278,32 @@ test('email: a click alerts right away, a second open the same day alerts once, 
   setNow(NOW + 201 * MIN);
   assert.equal(await m._proactive.emailSignals(), 0);
 });
+
+test('calendar: Calendly booking on the rep calendar becomes an appointment; moves and cancellations follow', async () => {
+  const cal = { evs: [], async events(email) { if (email === 'bad@4geeks.com') throw new Error('Google sign-in as bad@4geeks.com failed: unauthorized_client'); return cal.evs; }, clientEmail: 'hub@p.iam.gserviceaccount.com' };
+  const records = [{ id: '60', name: 'Cal Guest', email: 'Cal@Mail.com', region: 'USA', pipelineId: '5', bucket: 'Active / Other', ownerId: '155', admissionsScore: 'Good', stage: 'Contacted', stageId: '1', contactId: '560' }];
+  const cfg = { ...cfg0, reps: [ELI, { ...NAT, calendarEmail: 'bad@4geeks.com' }], leaders: [], leadershipChannel: 'CLEAD', slackToken: 'x', mode: 'live' };
+  const slack = fakeSlack(); let t = NOW;
+  const users = new Map([['155', { email: 'eli@4geeks.com' }]]);
+  const m = createLeadManager({ cfg, store: memStore(), slack, brain: { async interpret() { return clean({ reply: 'ok', proposals: [] }); } }, client: { async listDealNotes() { return []; } }, calendar: cal, intel: null, getRecords: () => records, getLookups: () => ({ stagesById, usersById: users }), log: quiet, now: () => t });
+  const at = '2026-12-17T20:00:00Z'; // Thu 3:00 PM NY
+  cal.evs = [{ id: 'e1', status: 'confirmed', title: 'Admissions call with Cal', start: at, guests: [{ email: 'cal@mail.com' }] }, { id: 'e2', status: 'confirmed', title: 'Team sync', start: at, guests: [{ email: 'boss@4geeks.com' }] }];
+  let out = await m.runJob('calendar', { send: true });
+  assert.equal(out.booked, 1);
+  assert.match(out.errors[0], /unauthorized_client/);
+  assert.ok(slack.sent.some((s) => /📅 Cal booked a call for Thu 3:00 PM/.test(s.text)));
+  out = await m.runJob('calendar', { send: true });
+  assert.equal(out.booked, 0); // no repeat
+  cal.evs[0] = { ...cal.evs[0], start: '2026-12-17T21:00:00Z' };
+  out = await m.runJob('calendar', { send: true });
+  assert.equal(out.moved, 1);
+  cal.evs[0] = { ...cal.evs[0], status: 'cancelled' };
+  out = await m.runJob('calendar', { send: true });
+  assert.equal(out.cancelled, 1);
+  assert.ok(slack.sent.some((s) => /Cal cancelled the call/.test(s.text)));
+  const check = await m.calendarCheck();
+  assert.equal(check.ok, false);
+  assert.deepStrictEqual(check.reps.map((r) => r.ok), [true, false]);
+  assert.equal(check.reps[0].calendar, 'eli@4geeks.com');
+  t = NOW;
+});
