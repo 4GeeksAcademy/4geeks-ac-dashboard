@@ -307,3 +307,67 @@ test('calendar: Calendly booking on the rep calendar becomes an appointment; mov
   assert.equal(check.reps[0].calendar, 'eli@4geeks.com');
   t = NOW;
 });
+
+test('reps in other time zones: morning list at 9:00 their time, nudges in their hours, their clock in messages', async () => {
+  const SEB = { key: 'sebastian', name: 'Sebastián', acUserId: '158', slackUserId: 'USEB', regions: ['Spain'], tz: 'Europe/Madrid', channel: 'CSEB' };
+  const NOCH = { key: 'paula', name: 'Paula', acUserId: '73', slackUserId: 'UPAU', regions: ['LATAM'], tz: 'America/Caracas' };
+  const records = [{ id: '70', name: 'Ana Ruiz', region: 'Spain', pipelineId: '16', bucket: 'Active / Other', ownerId: '158', admissionsScore: 'Good', stage: 'Contacted', stageId: '1', contactId: '570' }];
+  const cfg = { ...cfg0, reps: [ELI, SEB, NOCH], leaders: [], leadershipChannel: 'CLEAD', slackToken: 'x', mode: 'live' };
+  const slack = fakeSlack();
+  const MAD9 = Date.parse('2026-12-16T08:00:00Z'); // Wed 09:00 Madrid = 03:00 New York
+  let t = MAD9 - 30 * MIN;
+  const cal = { async events() { return []; }, clientEmail: 'x' };
+  const m = createLeadManager({ cfg, store: memStore(), slack, brain: { async interpret() { return clean({ reply: 'ok', proposals: [] }); } }, client: { async listDealNotes() { return []; }, async listContactNotes() { return []; } }, calendar: cal, intel: null, getRecords: () => records, getLookups: () => ({ stagesById, usersById: new Map() }), log: quiet, now: () => t });
+  // Paula has no channel yet: not active in live mode, but her calendar is still checked.
+  assert.deepStrictEqual(m.status().reps.map((r) => [r.key, r.active]), [['eli', true], ['sebastian', true], ['paula', false]]);
+  assert.equal((await m.calendarCheck()).reps.length, 3);
+  await m.tick();
+  assert.equal(slack.sent.length, 0); // 08:30 Madrid: nothing yet
+  t = MAD9 + MIN;
+  await m.tick();
+  assert.ok(slack.sent.some((s) => s.channel === 'CSEB' && /Good morning Sebastián/.test(s.text)));
+  assert.ok(!slack.sent.some((s) => s.channel === 'CELI')); // 03:01 in New York
+  // A text at 10:00 Madrid shows as 10:00 AM for him; the nudge comes in his working hours.
+  const row = m._state.deals.get('70');
+  row.signal = { at: new Date(MAD9 + 60 * MIN).toISOString(), how: 'texted' };
+  t = MAD9 + 80 * MIN;
+  await m._proactive.signalCheck();
+  assert.ok(slack.sent.some((s) => s.channel === 'CSEB' && /Ana texted 20 min ago/.test(s.text)));
+  t = Date.parse('2026-12-16T21:00:00Z'); // 22:00 Madrid
+  row.signal = { at: new Date(t - 60 * MIN).toISOString(), how: 'called' };
+  const before = slack.sent.length;
+  await m._proactive.signalCheck();
+  assert.equal(slack.sent.length, before);
+});
+
+test('Spanish for Spain and LATAM reps: morning list, lead thread, buttons, nudges, first look', async () => {
+  const SEB = { key: 'sebastian', name: 'Sebastián', acUserId: '158', slackUserId: 'USEB', regions: ['Spain'], tz: 'Europe/Madrid', lang: 'es', channel: 'CSEB' };
+  const records = [{ id: '70', name: 'Ana Ruiz', region: 'Spain', pipelineId: '16', bucket: 'Active / Other', ownerId: '158', admissionsScore: 'Good', stage: 'Contacted', stageId: '1', contactId: '570' }];
+  const cfg = { ...cfg0, reps: [SEB], leaders: [], leadershipChannel: 'CLEAD', slackToken: 'x', mode: 'live' };
+  const slack = fakeSlack();
+  let t = Date.parse('2026-12-16T08:05:00Z'); // 09:05 Madrid
+  let seenLang = null;
+  const brain = { async interpret(input) { seenLang = input.lead.repLanguage; return clean({ reply: 'Perfecto', proposals: [{ kind: 'note', text: 'Call booked.' }], status: 'waiting_lead' }); } };
+  const m = createLeadManager({ cfg, store: memStore(), slack, brain, client: { async listDealNotes() { return []; }, async listContactNotes() { return []; }, async addDealNote() { return {}; } }, intel: null, getRecords: () => records, getLookups: () => ({ stagesById, usersById: new Map() }), log: quiet, now: () => t });
+  await m.runJob('agenda', { send: true });
+  assert.ok(slack.sent.some((s) => /¡Buenos días Sebastián! \*1 lead\* para hoy/.test(s.text)));
+  const root = slack.sent.find((s) => /Ana R\./.test(s.text));
+  assert.match(root.text, /¿Cuál es el siguiente paso con Ana y cuándo\?/);
+  await m.inbound({ channel: 'CSEB', user: 'USEB', text: 'la llamé, agendamos', ts: '9', thread_ts: root.ts, immediate: true });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(seenLang, 'Spanish');
+  const card = slack.sent.find((s) => s.blocks);
+  assert.match(card.blocks[0].text.text, /¿Guardar en ActiveCampaign\?/);
+  assert.equal(card.blocks[1].elements[0].text.text, '✅ Guardar');
+  // The automatic next step is asked in Spanish too.
+  assert.match(m._state.deals.get('70').followUp.question, /siguiente paso con Ana/);
+  // Speed nudge in Spanish, first look in Spanish.
+  await m.runJob('triggers');
+  records.push({ id: '71', name: 'Luis Gil', region: 'Spain', pipelineId: '16', bucket: 'Active / Other', ownerId: '158', stage: 'New', stageId: '1', contactId: '571', createdAt: new Date(t).toISOString() });
+  await m.runJob('triggers');
+  const nl = slack.sent.find((s) => /Nuevo lead asignado: Luis G\./.test(s.text));
+  assert.match(nl.text, /Primera impresión/);
+  t += 6 * MIN;
+  await m._proactive.speedCheck();
+  assert.ok(slack.sent.some((s) => /Luis entró hace 6 min/.test(s.text)));
+});
