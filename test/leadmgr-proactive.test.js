@@ -39,9 +39,12 @@ function setup({ brainOut, records: extra = [] } = {}) {
   const cfg = { ...cfg0, reps: [ELI, NAT], leaders: ['UBOSS'], leadershipChannel: 'CLEAD', slackToken: 'x', mode: 'live' };
   const slack = fakeSlack(); const store = memStore();
   const notes = {}; // dealId -> notes
+  const contactNotes = {}; // contactId -> notes
+  const email = {}; // contactId -> events
   const client = {
     async listDealNotes(id) { return notes[id] || []; },
-    async listContactNotes() { return []; },
+    async listContactNotes(id) { return contactNotes[id] || []; },
+    async getContactEmailEngagement(id) { return { events: email[id] || [] }; },
     async listDealCustomFieldMeta() { return []; },
     async addDealNote() { return {}; },
     deals: [],
@@ -53,7 +56,7 @@ function setup({ brainOut, records: extra = [] } = {}) {
   const brain = { async interpret() { return clean(typeof out === 'function' ? out() : out); } };
   let t = NOW;
   const m = createLeadManager({ cfg, store, slack, brain, client, intel: { leadSummary: () => null, markStale() {} }, getRecords: () => records, getLookups: () => ({ stagesById }), log: quiet, now: () => t });
-  return { m, slack, client, notes, records, cfg, setNow: (x) => { t = x; }, setBrain: (x) => { out = x; } };
+  return { m, slack, client, notes, contactNotes, email, records, cfg, setNow: (x) => { t = x; }, setBrain: (x) => { out = x; } };
 }
 
 // ---------------------------------------------------------------- pure rules
@@ -239,4 +242,39 @@ test('the 18:30 recap also sends the scorecard to leadership', async () => {
   const { m, slack } = setup();
   await m.runJob('recap');
   assert.ok(slack.sent.some((s) => s.channel === 'CLEAD' && /📊 Admissions scorecard/.test(s.text) && /\*Eli\*/.test(s.text)));
+});
+
+test('texts logged on the contact (not the deal) count as buying signals too', async () => {
+  const { m, slack, contactNotes, setNow } = setup();
+  await m.runJob('agenda', { send: true, repKey: 'eli' });
+  contactNotes['502'] = [{ cdate: acDate(NOW + 2 * MIN), note: 'Incoming WhatsApp: can we talk?' }];
+  setNow(NOW + 3 * MIN);
+  await m._proactive.callActivity();
+  assert.ok(slack.sent.some((s) => /Jarek texted at/.test(s.text) && /<@UELI> call back now/.test(s.text)));
+});
+
+test('email: a click alerts right away, a second open the same day alerts once, history never does', async () => {
+  const { m, slack, email, setNow } = setup();
+  await m.runJob('agenda', { send: true, repKey: 'eli' });
+  const nel = slack.sent.find((s) => /Nel W\./.test(s.text));
+  email['501'] = [{ type: 'link_click', detail: 'Clicked https://x/old in: Old', timestamp: NOW - 864e5 }];
+  await m._proactive.emailSignals(); // first pass only remembers
+  assert.equal(slack.sent.filter((s) => /🔥|👀/.test(s.text)).length, 0);
+  email['501'].push({ type: 'link_click', detail: 'Clicked https://4geeks.com/pricing in: Your offer', timestamp: NOW + 5 * MIN });
+  setNow(NOW + 6 * MIN);
+  assert.equal(await m._proactive.emailSignals(), 1);
+  assert.ok(slack.sent.some((s) => s.thread_ts === nel.ts && /🔥 Nel just clicked https:\/\/4geeks.com\/pricing in: Your offer/.test(s.text)));
+  // Opens on Jarek: one is not enough, two the same day is.
+  email['502'] = [];
+  await m._proactive.emailSignals();
+  email['502'].push({ type: 'email_open', detail: 'Opened: Financing options', timestamp: NOW + 7 * MIN });
+  setNow(NOW + 8 * MIN);
+  assert.equal(await m._proactive.emailSignals(), 0);
+  email['502'].push({ type: 'email_open', detail: 'Opened: Financing options', timestamp: NOW + 9 * MIN });
+  setNow(NOW + 10 * MIN);
+  assert.equal(await m._proactive.emailSignals(), 1);
+  assert.ok(slack.sent.some((s) => /👀 Jarek has opened our emails 2 times today \(last: Financing options\)/.test(s.text)));
+  email['502'].push({ type: 'email_open', detail: 'Opened: Financing options', timestamp: NOW + 200 * MIN });
+  setNow(NOW + 201 * MIN);
+  assert.equal(await m._proactive.emailSignals(), 0);
 });
