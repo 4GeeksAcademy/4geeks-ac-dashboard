@@ -120,7 +120,10 @@ test('speed-to-lead: nudge the rep at 5 minutes, leadership at 30, stop once a c
   setNow(NOW + 31 * MIN);
   out = await m._proactive.speedCheck();
   assert.equal(out.escalated, 1);
-  assert.match(slack.sent.find((s) => s.channel === 'CLEAD' && /Speed-to-lead/.test(s.text)).text, /Eli: Mia Lopez — 31 min/);
+  assert.ok(!slack.sent.some((s) => s.channel === 'CLEAD'), 'queued for the next leadership brief, not posted');
+  const mid = await m.runJob('midday');
+  assert.match(mid.text, /\*Eli\*: Mia Lopez \(new lead not contacted\)/);
+  assert.equal((await m.runJob('midday')).skipped, 'nothing queued'); // sent once
 
   // A second lead gets called after 3 minutes: recorded, no nudge.
   records.push({ id: '31', name: 'Sam Roe', region: 'USA', pipelineId: '5', bucket: 'Active / Other', ownerId: '155', stage: 'New', stageId: '1', contactId: '531', createdAt: new Date(NOW + 31 * MIN).toISOString() });
@@ -174,7 +177,9 @@ test('reminder ladder: two batched reminders to the rep, then leadership', async
   assert.ok(slack.sent.some((s) => /second reminder/.test(s.text)));
   setNow(NOW + 481 * MIN);
   await m._proactive.ladder();
-  assert.match(slack.sent.find((s) => s.channel === 'CLEAD').text, /No answer after two reminders:\*\n\*Eli\*/);
+  assert.ok(!slack.sent.some((s) => s.channel === 'CLEAD'));
+  await m.runJob('midday');
+  assert.match(slack.sent.find((s) => s.channel === 'CLEAD').text, /\*Eli\*: .*no answer after 2 reminders/);
 });
 
 test('buying signal: the lead texts, nobody answers, Lali pings then escalates', async () => {
@@ -193,7 +198,8 @@ test('buying signal: the lead texts, nobody answers, Lali pings then escalates',
   assert.ok(slack.sent.some((s) => s.thread_ts === nel.ts && /texted 16 min ago/.test(s.text)));
   setNow(NOW + 63 * MIN);
   await m._proactive.signalCheck();
-  assert.match(slack.sent.find((s) => s.channel === 'CLEAD').text, /Eli: Nel Wilson texted/);
+  await m.runJob('midday');
+  assert.match(slack.sent.find((s) => s.channel === 'CLEAD').text, /\*Eli\*: Nel Wilson \(reached out, no reply\)/);
   // The rep finally texts back: the signal closes with its response time.
   notes['11'].push({ cdate: acDate(NOW + 70 * MIN), note: 'Outgoing SMS: yes it is!' });
   setNow(NOW + 75 * MIN);
@@ -238,10 +244,26 @@ test('closing: offers sent and not enrolled are chased once per milestone; next 
   assert.ok(slack.sent.some((s) => /📌 Nel Wilson has no next step on the calendar/.test(s.text)));
 });
 
-test('the 18:30 recap also sends the scorecard to leadership', async () => {
+test('leadership gets one end-of-day brief, written by the AI from the day\'s data', async () => {
   const { m, slack } = setup();
-  await m.runJob('recap');
-  assert.ok(slack.sent.some((s) => s.channel === 'CLEAD' && /📊 Admissions scorecard/.test(s.text) && /\*Eli\*/.test(s.text)));
+  let seen = null;
+  m._brain.leadershipBrief = async ({ kind, data }) => { seen = { kind, data }; return '*1 enrollment today.* What to do: Eli calls <x|Nel Wilson> before 10am.'; };
+  const out = await m.runJob('recap');
+  const lead = slack.sent.filter((s) => s.channel === 'CLEAD');
+  assert.equal(lead.length, 1, 'one message, not recap + scorecard');
+  assert.match(lead[0].text, /What to do: Eli calls/);
+  assert.equal(seen.kind, 'evening');
+  assert.deepStrictEqual(seen.data.reps.map((r) => r.rep), ['Eli', 'Natasha']);
+  assert.ok('waitingOnUs' in seen.data.reps[0] && seen.data.reps[0].today);
+  assert.ok(out.text); // reps still get their recap
+  // AI down: a short fallback, still one message.
+  m._brain.leadershipBrief = async () => { throw new Error('down'); };
+  slack.sent.length = 0;
+  await m.runJob('brief');
+  const fb = slack.sent.filter((s) => s.channel === 'CLEAD');
+  assert.equal(fb.length, 1);
+  assert.match(fb[0].text, /today's push/);
+  assert.ok(fb[0].text.split('\n').length <= 12);
 });
 
 test('texts logged on the contact (not the deal) count as buying signals too', async () => {
