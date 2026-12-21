@@ -141,3 +141,16 @@ test('no texts for a rep without a JustCall number; LEADMGR_SEND=off turns sendi
   assert.equal(loadConfig({ LEADMGR_SEND: 'off' }).send.on, false);
   assert.equal(loadConfig({}).send.perLeadPerDay, 2);
 });
+
+test('gmail check signs in as each rep without sending, and names who fails', async () => {
+  const { createLeadManager } = require('../lib/leadmgr/manager');
+  const tried = [];
+  const email = async () => { throw new Error('should not send'); };
+  email.check = async (from) => { tried.push(from); if (from.startsWith('nat')) throw new Error('unauthorized_client'); return true; };
+  const cfg = { ...require('../lib/leadmgr/config').loadConfig({ LEADMGR_MODE: 'live' }), reps: [{ key: 'eli', name: 'Eli', acUserId: '155', email: 'eli@4geeks.com', channel: 'C1' }, { key: 'nat', name: 'Natasha', acUserId: '178', email: 'nat@4geeks.com', channel: 'C2' }], slackToken: 'x', mode: 'live' };
+  const m = createLeadManager({ cfg, store: { async all() { return []; }, async get() { return null; }, async put() {} }, slack: { async call() { return {}; } }, brain: {}, client: {}, intel: null, outreach: { email }, getRecords: () => [], getLookups: () => ({}), log: { log() {}, warn() {} } });
+  const g = await m.gmailCheck();
+  assert.deepStrictEqual(tried, ['eli@4geeks.com', 'nat@4geeks.com']);
+  assert.equal(g.ok, false);
+  assert.deepStrictEqual(g.reps.map((r) => r.ok), [true, false]);
+});
