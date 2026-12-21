@@ -600,9 +600,9 @@ app.get('/api/marketing/advice', requireAuth, async (req, res) => {
     res.json(rec || {});
 });
 
-// Good / Very Good leads -> Google Ads (via the n8n workflow), see lib/pipeline/ads-sync.js.
+// Good / Very Good leads and enrollments -> Google Ads (via the n8n workflow), see lib/pipeline/ads-sync.js.
 const { createAdsSync } = require('./lib/pipeline/ads-sync');
-const adsSync = createAdsSync({ store: createPipelineStore(), getRecords: () => cache.records });
+const adsSync = createAdsSync({ store: createPipelineStore(), getRecords: () => cache.records, getEnrollments: () => enrollments.get() });
 app.get('/api/pipeline/ads-sync', requireAuth, (req, res) => res.json(adsSync.summary()));
 app.get('/api/pipeline/ads-sync/log', requireAuth, (req, res) => res.json({ summary: adsSync.summary(), rows: adsSync.logRows() }));
 app.post('/api/pipeline/ads-sync/retry', requireAuth, async (req, res) => {
@@ -619,7 +619,7 @@ app.post('/api/pipeline/ads-sync/result', async (req, res) => {
 if (client) adsSync.start();
 
 // The same Good / Very Good leads -> Meta (Conversions API via n8n), own log. lib/pipeline/ads-sync.js platform 'meta'.
-const metaSync = createAdsSync({ store: createPipelineStore(), getRecords: () => cache.records, platform: 'meta' });
+const metaSync = createAdsSync({ store: createPipelineStore(), getRecords: () => cache.records, getEnrollments: () => enrollments.get(), platform: 'meta' });
 app.get('/api/pipeline/meta-sync', requireAuth, (req, res) => res.json(metaSync.summary()));
 app.get('/api/pipeline/meta-sync/log', requireAuth, (req, res) => res.json({ summary: metaSync.summary(), rows: metaSync.logRows() }));
 app.post('/api/pipeline/meta-sync/retry', requireAuth, async (req, res) => {

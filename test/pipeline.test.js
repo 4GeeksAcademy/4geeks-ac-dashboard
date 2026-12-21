@@ -367,3 +367,58 @@ test('ads-sync qualifies Spain leads by stage (strong feedback, offer sent, won)
     assert.strictEqual(C.touchOf({ kind: 'activity', by: 'Natasha', note: 'd_stageid / 1297', at: 'x' }), 'out');
   });
 }
+
+test('ads-sync sends each enrollment once to Google and Meta with its real amount and date', async (t) => {
+  const http = require('http');
+  const { createAdsSync } = require('../lib/pipeline/ads-sync');
+  const got = [];
+  const srv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { got.push({ url: req.url, ...JSON.parse(b) }); res.end('ok'); }); });
+  await new Promise((r) => srv.listen(0, r));
+  t.after(() => { srv.closeAllConnections(); srv.close(); });
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  const e = (id, region, on, extra = {}) => ({ id, region, status: 'enrolled', converted: day(on), created: day(on + 200), email: `w${id}@x.com`, price: 1000, currency: region === 'Spain' ? 'EUR' : 'USD', priceUsd: 1000, ...extra });
+  const rows = [
+    e('usa-7', 'USA', 2, { email: 'one@x.com', price: 13392 }),
+    e('20', 'Spain', 10, { price: 4500 }),
+    e('30', 'LATAM', 1, { price: 1380000, currency: 'CLP', priceUsd: 1500 }),
+    e('31', 'LATAM', 1, { price: null, priceUsd: null }), // no price yet: waits
+    e('32', 'LATAM', 5, { price: null, priceUsd: null }), // waited enough: average
+    e('40', 'USA', 3, { status: 'dropped' }),
+    e('41', 'USA', 45),
+    e('42', 'Other', 1),
+  ];
+  Object.defineProperty(rows[1], 'gclid', { value: 'Cj0abc', enumerable: false });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const env = { ADS_SYNC_WEBHOOK_URL: `${base}/g`, META_SYNC_WEBHOOK_URL: `${base}/m`, ADS_SYNC_KEY: 'k' };
+  const mk = (platform) => createAdsSync({ store: fileStore(fs.mkdtempSync(path.join(os.tmpdir(), 'won-'))), getRecords: () => [], getEnrollments: () => ({ rows }), platform, env, log: { log() {}, warn() {} } });
+  const g = mk('google'); const m = mk('meta');
+  await g.run(); await m.run();
+  const G = Object.fromEntries(got.filter((x) => x.url === '/g').map((x) => [x.dealId, x]));
+  const M = Object.fromEntries(got.filter((x) => x.url === '/m').map((x) => [x.dealId, x]));
+  assert.deepStrictEqual(Object.keys(G).sort(), ['20', '30', '32', 'usa-7']);
+  assert.deepStrictEqual(Object.keys(M).sort(), ['30', '32', 'usa-7']); // Meta refuses the 10-day-old one
+  assert.ok(Object.values(G).every((x) => x.tier === 'won'));
+  assert.strictEqual(G['usa-7'].value, 13392);
+  assert.deepStrictEqual([G['20'].value, G['20'].currency, G['20'].gclid], [4500, 'EUR', 'Cj0abc']);
+  assert.strictEqual(G['20'].qualifiedAt.slice(0, 10), day(10)); // the real day, not today
+  assert.deepStrictEqual([G['30'].value, G['30'].currency], [1500, 'USD']); // pesos go as dollars
+  assert.strictEqual(G['32'].value, 1400);
+  assert.strictEqual(M['usa-7'].eventName, 'Enrolled');
+  assert.ok(Date.now() / 1000 - M['32'].eventTime < 7 * 86400);
+  assert.ok(!JSON.stringify(got).includes('@x.com'));
+  const log = Object.fromEntries(g.logRows().map((x) => [x.key, x]));
+  assert.strictEqual(log['31:won'].waitingPrice, true);
+  assert.strictEqual(log['32:won'].estimated, true);
+  // The sheet row finds its CRM deal later: same person, not a second enrollment.
+  rows[0].id = '900';
+  const n = got.length;
+  await g.run(); await m.run();
+  assert.strictEqual(got.length, n);
+  // Real amounts stay apart from the leads' expected value; failures can be retried.
+  await g.recordResult({ deal_id: '20', tier: 'won', ok: true, identifier_used: 'gclid' });
+  assert.strictEqual(g.summary().enrolledValueByCurrency.EUR, 4500);
+  assert.strictEqual(g.summary().uploadedValueByCurrency.EUR, undefined);
+  await g.recordResult({ deal_id: '30', tier: 'won', ok: false, error: 'X' });
+  await g.retry(['30:won']); await g.run();
+  assert.strictEqual(got.length, n + 1);
+});
