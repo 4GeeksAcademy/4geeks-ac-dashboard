@@ -874,7 +874,7 @@ function leadIntelHtml(r, data) {
 // Google Ads: pending → queued (handed to n8n) → uploaded / failed.
 (function addAdsSyncStrings() {
   const en = {
-    nav_adsync: 'Ads sync (Google + Meta)', sub_adsync: 'Every Good / Very Good lead sent to Google Ads and Meta as a conversion — uploaded, waiting, pending or failed',
+    nav_adsync: 'Ads sync (Google + Meta)', sub_adsync: 'Every Good / Very Good lead and every enrollment sent to Google Ads and Meta as a conversion — uploaded, waiting, pending or failed',
     as_uploaded: 'Uploaded', as_queued: 'Waiting for Google', as_pending: 'Pending', as_failed: 'Failed', as_no_id: 'Can’t be matched', as_all: 'All',
     as_uploadedSub: '{v} in conversion value', as_queuedSub: 'handed to n8n, no answer yet', as_pendingSub: 'goes out within a minute', as_failedSub: 'rejected — retry or check the reason', as_no_idSub: 'no click ID and no email in the CRM',
     as_on: 'Sync is on · {r} · leads created in the last {d} days · last run {t}', as_off: 'Sync is off. Set ADS_SYNC_WEBHOOK_URL and ADS_SYNC_KEY on Railway to turn it on.',
@@ -882,17 +882,18 @@ function leadIntelHtml(r, data) {
     as_lead: 'Lead', as_tier: 'Tier', as_status: 'Status', as_match: 'Matched by', as_value: 'Value', as_sent: 'Sent', as_answer: 'Google answer', as_reason: 'Reason',
     as_gclid: 'Click ID', as_email: 'Hashed email', as_vg: 'Very Good', as_good: 'Good', as_none: 'Nothing here.', as_stale: 'no answer after 1h', as_byStage: 'by stage', as_byStageTip: 'Spain: qualified by the pipeline stage it reached (strong feedback, offer sent or enrolled), not by the admissions score.',
     as_retried: '{n} queued again', as_sent2: 'Sent {n} pending leads', as_lastErr: 'Last error: {e}', as_attempts: '{n} attempts',
-    as_note: 'Every market has its own Very Good and Good conversion actions (LATAM in its own Ads account). They are secondary: reported, but they do not steer bidding until you make one primary.',
+    as_won: 'Enrolled', as_enrolledSub: '{v} in enrollments', as_estimated: 'average price', as_estimatedTip: 'The CRM had no price 3 days after enrolling, so the market average was sent.', as_waitPrice: 'waiting for the price', as_wonOn: 'enrolled {d}',
+    as_note: 'Enrollments go with the real amount and date. Every market has its own Enrolled, Very Good and Good conversion actions (LATAM in its own Ads account). Only the primary ones steer bidding (today: USA Good and Very Good); the rest are reported.',
     as_market: 'Market', as_allMarkets: 'All markets', as_valueEach: 'Very Good {vg} · Good {g}',
     as_pf_google: 'Google Ads', as_pf_meta: 'Meta',
     as_queued_m: 'Waiting for Meta', as_queuedSub_m: 'handed to n8n, no answer from Meta yet', as_answer_m: 'Meta answer', as_no_idSub_m: 'no email, phone or Meta click in the CRM',
     as_on_m: 'Meta sync is on · {r} · leads created in the last {d} days · last run {t}',
     as_off_m: 'Meta sync is off. It turns on when META_SYNC_WEBHOOK_URL is set on Railway (the n8n workflow "Qualified Leads → Meta").',
-    as_note_m: 'Each lead is sent once per tier to the Meta pixel as a CRM event, VeryGoodLead or GoodLead, with the expected value. Meta matches it by hashed email and phone, plus the Meta click when the lead came from an ad. Use them in Ads Manager as custom conversions to report and optimize on quality.',
+    as_note_m: 'Each lead is sent once per tier to the Meta pixel as a CRM event, VeryGoodLead or GoodLead, with the expected value. Each enrollment is sent as Enrolled, with the real amount. Meta matches it by hashed email and phone, plus the Meta click when the lead came from an ad. Use them in Ads Manager as custom conversions to report and optimize on quality.',
     as_fbc: 'Meta click + email', as_emailPhone: 'Email / phone',
   };
   const es = {
-    nav_adsync: 'Sync de anuncios (Google + Meta)', sub_adsync: 'Cada lead Good / Very Good enviado a Google Ads y Meta como conversión — subido, en espera, pendiente o fallido',
+    nav_adsync: 'Sync de anuncios (Google + Meta)', sub_adsync: 'Cada lead Good / Very Good y cada inscripción enviados a Google Ads y Meta como conversión — subido, en espera, pendiente o fallido',
     as_uploaded: 'Subidos', as_queued: 'Esperando a Google', as_pending: 'Pendientes', as_failed: 'Fallidos', as_no_id: 'Sin forma de cruzar', as_all: 'Todos',
     as_uploadedSub: '{v} en valor de conversión', as_queuedSub: 'entregados a n8n, sin respuesta aún', as_pendingSub: 'salen en menos de un minuto', as_failedSub: 'rechazados — reintentar o revisar el motivo', as_no_idSub: 'sin click ID ni email en el CRM',
     as_on: 'Sync activo · {r} · leads creados en los últimos {d} días · última corrida {t}', as_off: 'Sync apagado. Configura ADS_SYNC_WEBHOOK_URL y ADS_SYNC_KEY en Railway para activarlo.',
@@ -900,13 +901,14 @@ function leadIntelHtml(r, data) {
     as_lead: 'Lead', as_tier: 'Nivel', as_status: 'Estado', as_match: 'Cruce por', as_value: 'Valor', as_sent: 'Enviado', as_answer: 'Respuesta de Google', as_reason: 'Motivo',
     as_gclid: 'Click ID', as_email: 'Email hasheado', as_vg: 'Very Good', as_good: 'Good', as_none: 'Nada por aquí.', as_stale: 'sin respuesta tras 1h', as_byStage: 'por etapa', as_byStageTip: 'España: calificado por la etapa del pipeline que alcanzó (strong feedback, oferta enviada o inscrito), no por el score de admisiones.',
     as_retried: '{n} reenviados a la cola', as_sent2: 'Enviados {n} pendientes', as_lastErr: 'Último error: {e}', as_attempts: '{n} intentos',
-    as_note: 'Cada mercado tiene sus propias acciones de conversión Very Good y Good (LATAM en su propia cuenta de Ads). Son secundarias: se reportan, pero no guían la puja hasta que marques una como principal.',
+    as_won: 'Inscrito', as_enrolledSub: '{v} en inscripciones', as_estimated: 'precio promedio', as_estimatedTip: 'El CRM no tenía precio 3 días después de la inscripción, así que se envió el promedio del mercado.', as_waitPrice: 'esperando el precio', as_wonOn: 'inscrito el {d}',
+    as_note: 'Las inscripciones van con el monto y la fecha reales. Cada mercado tiene sus propias acciones de conversión Enrolled, Very Good y Good (LATAM en su propia cuenta de Ads). Solo las principales guían la puja (hoy: Good y Very Good de USA); las demás se reportan.',
     as_market: 'Mercado', as_allMarkets: 'Todos los mercados', as_valueEach: 'Very Good {vg} · Good {g}',
     as_pf_google: 'Google Ads', as_pf_meta: 'Meta',
     as_queued_m: 'Esperando a Meta', as_queuedSub_m: 'entregados a n8n, sin respuesta de Meta aún', as_answer_m: 'Respuesta de Meta', as_no_idSub_m: 'sin email, teléfono ni clic de Meta en el CRM',
     as_on_m: 'Sync con Meta activo · {r} · leads creados en los últimos {d} días · última corrida {t}',
     as_off_m: 'Sync con Meta apagado. Se activa al configurar META_SYNC_WEBHOOK_URL en Railway (el workflow de n8n "Qualified Leads → Meta").',
-    as_note_m: 'Cada lead se envía una vez por nivel al píxel de Meta como evento de CRM, VeryGoodLead o GoodLead, con el valor esperado. Meta lo cruza por email y teléfono hasheados, más el clic de Meta si el lead vino de un anuncio. Úsalos en el Administrador de anuncios como conversiones personalizadas para medir y optimizar por calidad.',
+    as_note_m: 'Cada lead se envía una vez por nivel al píxel de Meta como evento de CRM, VeryGoodLead o GoodLead, con el valor esperado. Cada inscripción se envía como Enrolled, con el monto real. Meta lo cruza por email y teléfono hasheados, más el clic de Meta si el lead vino de un anuncio. Úsalos en el Administrador de anuncios como conversiones personalizadas para medir y optimizar por calidad.',
     as_fbc: 'Clic de Meta + email', as_emailPhone: 'Email / teléfono',
   };
   window.I18N.en = { ...window.I18N.en, ...en };
@@ -948,8 +950,9 @@ function renderAdsSync(el) {
   if (ADS.region !== 'all' && !regionsSeen.includes(ADS.region)) ADS.region = 'all';
   const all = (ADS.data.rows || []).filter((r) => ADS.region === 'all' || r.region === ADS.region);
   const c = ADS.region === 'all' ? (s.counts || {}) : ((s.byRegion || {})[ADS.region] || {});
-  const upByCur = {};
-  all.forEach((r) => { if (r.status === 'uploaded') upByCur[r.currency || 'USD'] = (upByCur[r.currency || 'USD'] || 0) + Number(r.value || 0); });
+  // Expected value (leads) and real amount (enrollments) are never added together.
+  const upByCur = {}; const wonByCur = {};
+  all.forEach((r) => { if (r.status !== 'uploaded') return; const m = r.tier === 'won' ? wonByCur : upByCur; m[r.currency || 'USD'] = (m[r.currency || 'USD'] || 0) + Number(r.value || 0); });
   const vals = ADS.region !== 'all' && s.values ? s.values[ADS.region] : null;
   const q = ADS.q.trim().toLowerCase();
   const rows = all.filter((r) => (ADS.status === 'all' || r.status === ADS.status)
@@ -969,7 +972,7 @@ function renderAdsSync(el) {
       <p class="as-note">${esc(tp('as_note'))}${vals ? ` <span class="muted">· ${esc(ADS.region)}: ${esc(t('as_valueEach', { vg: fmtMoney(vals.very_good, vals.currency), g: fmtMoney(vals.good, vals.currency) }))}</span>` : ''}</p>
     </div>
     <div class="kpis k8">
-      ${kpi('uploaded', c.uploaded, t('as_uploadedSub', { v: asMoneyByCur(upByCur) }), 'hl-good')}
+      ${kpi('uploaded', c.uploaded, t('as_uploadedSub', { v: asMoneyByCur(upByCur) }) + (Object.keys(wonByCur).length ? ' · ' + t('as_enrolledSub', { v: asMoneyByCur(wonByCur) }) : ''), 'hl-good')}
       ${kpi('queued', c.queued, tp('as_queuedSub'))}
       ${kpi('pending', c.pending, t('as_pendingSub'))}
       ${kpi('failed', c.failed, t('as_failedSub'), c.failed ? 'hl-bad' : '')}
@@ -979,7 +982,7 @@ function renderAdsSync(el) {
       <div class="as-filters">
         ${regionsSeen.length > 1 ? `<div class="seg seg-sm">${['all', ...regionsSeen].map((k) => `<button data-as-region="${esc(k)}" class="${ADS.region === k ? 'active' : ''}">${k === 'all' ? esc(t('as_allMarkets')) : `${AS_FLAG[k] || ''} ${esc(k)}`}</button>`).join('')}</div>` : ''}
         <div class="seg seg-sm">${['all', ...AS_ORDER].map((k) => `<button data-as-status="${k}" class="${ADS.status === k ? 'active' : ''}">${esc(tp('as_' + k))}</button>`).join('')}</div>
-        <div class="seg seg-sm">${['all', 'very_good', 'good'].map((k) => `<button data-as-tier="${k}" class="${ADS.tier === k ? 'active' : ''}">${esc(k === 'all' ? t('as_all') : t(k === 'very_good' ? 'as_vg' : 'as_good'))}</button>`).join('')}</div>
+        <div class="seg seg-sm">${['all', 'won', 'very_good', 'good'].map((k) => `<button data-as-tier="${k}" class="${ADS.tier === k ? 'active' : ''}">${esc(k === 'all' ? t('as_all') : t(k === 'won' ? 'as_won' : k === 'very_good' ? 'as_vg' : 'as_good'))}</button>`).join('')}</div>
         <input type="search" class="as-search" placeholder="${esc(t('as_search'))}" value="${esc(ADS.q)}">
       </div>
       ${rows.length ? `<div class="as-wrap"><table class="as-table"><thead><tr>
@@ -993,10 +996,10 @@ function renderAdsSync(el) {
           return `<tr>
             <td><button class="q-name" data-open="${esc(r.dealId)}">${L.namePartial ? esc(L.namePartial) : '#' + esc(r.dealId)}</button><div class="muted" style="font-size:11px">#${esc(r.dealId)}${L.owner ? ' · ' + esc(L.owner) : ''}${L.stage ? ' · ' + esc(L.stage) : ''}</div></td>
             <td><span class="as-market">${AS_FLAG[r.region] || ''} ${esc(r.region || '—')}</span></td>
-            <td>${scoreBadge(r.tier === 'very_good' ? 'Very Good' : 'Good')}${r.basis === 'stage' ? `<div class="muted" style="font-size:11px" title="${esc(t('as_byStageTip'))}">${esc(t('as_byStage'))}</div>` : ''}</td>
+            <td>${r.tier === 'won' ? `<span class="badge b-won">${esc(t('as_won'))}</span>${r.wonOn ? `<div class="muted" style="font-size:11px">${esc(t('as_wonOn', { d: fmtDate(r.wonOn + 'T12:00:00Z', { day: 'numeric', month: 'short' }) }))}</div>` : ''}` : scoreBadge(r.tier === 'very_good' ? 'Very Good' : 'Good')}${r.basis === 'stage' ? `<div class="muted" style="font-size:11px" title="${esc(t('as_byStageTip'))}">${esc(t('as_byStage'))}</div>` : ''}</td>
             <td><span class="badge ${AS_BADGE[r.status] || 'b-neutral'}">${esc(tp('as_' + r.status))}</span>${stale ? `<div class="as-warn">${esc(t('as_stale'))}</div>` : ''}${r.attempts > 1 ? `<div class="muted" style="font-size:11px">${esc(t('as_attempts', { n: r.attempts }))}</div>` : ''}</td>
             <td>${esc(match)}</td>
-            <td class="num">${r.value != null ? fmtMoney(r.value, r.currency) : '—'}</td>
+            <td class="num">${r.waitingPrice ? `<span class="muted">${esc(t('as_waitPrice'))}</span>` : r.value != null ? fmtMoney(r.value, r.currency) : '—'}${r.estimated && !r.waitingPrice ? `<div class="muted" style="font-size:11px" title="${esc(t('as_estimatedTip'))}">${esc(t('as_estimated'))}</div>` : ''}</td>
             <td>${r.sentAt ? fmtDT(r.sentAt) : '—'}</td>
             <td>${r.resultAt ? fmtDT(r.resultAt) : '—'}</td>
             <td class="as-reason" title="${esc(r.error || '')}">${r.error ? esc(asReason(r.error)) : ''}</td>

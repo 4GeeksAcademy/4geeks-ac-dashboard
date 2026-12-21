@@ -302,6 +302,14 @@ Env: `ADS_SYNC_WEBHOOK_URL`, `ADS_SYNC_KEY` (required to turn it on),
 `ADS_SYNC_DISABLED=true`. Status: `/api/pipeline/ads-sync`.
 GCLID stays server-side (non-enumerable on the record, never in JSON).
 
+**Enrollments (Dec 2026)**: every enrollment the Hub counts (`lib/enrollments.js`)
+also goes to Google and Meta, once per person, with the real amount and date
+(tier `won` in the same logs). Google: secondary actions `USA Enrolled - Won`
+7955961554 and `Spain Enrolled - Won` 7955961557 (account 4759757599), `LATAM
+Enrolled - Won` 7955961563 (6067074954), last `ADS_SYNC_WON_DAYS` (30) days.
+Meta: custom event `Enrolled`, last 6 days (Meta refuses events over 7 days old).
+No price in the CRM: waits 3 days, then sends the market's average, marked as such.
+
 ### Speed (Oct 2026)
 - `/api/summary` (~17 MB, every lead) is built once per data version and served
   pre-gzipped with an ETag: repeat loads get a 304, new loads skip ~0.6 s of
