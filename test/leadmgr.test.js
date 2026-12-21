@@ -62,6 +62,19 @@ function setup({ mode = 'live', brainOut } = {}) {
   return { m, slack, client, store, records, setNow: (x) => { t = x; } };
 }
 
+test('slack: waits and retries when Slack rate-limits a burst', async () => {
+  const { createSlack } = require('../lib/leadmgr/slack');
+  let n = 0; const waits = [];
+  const fetchImpl = async () => { n++; return n < 3
+    ? { status: 429, headers: { get: () => '1' }, async json() { return { ok: false, error: 'ratelimited' }; } }
+    : { status: 200, headers: { get: () => null }, async json() { return { ok: true, ts: '1.1' }; } }; };
+  const s = createSlack({ token: 'x', fetchImpl, sleep: async (ms) => { waits.push(ms); } });
+  assert.equal((await s.post('C1', 'hi')).ts, '1.1');
+  assert.deepStrictEqual(waits, [1000, 1000]);
+  const bad = createSlack({ token: 'x', fetchImpl: async () => ({ status: 200, headers: { get: () => null }, async json() { return { ok: false, error: 'channel_not_found' }; } }), sleep: async () => {} });
+  await assert.rejects(bad.post('C1', 'hi'), /channel_not_found/);
+});
+
 test('agenda: only the rep\'s open Good+ leads, waiting-on-us first, then intent', () => {
   const { list, total } = A.repLeads(recs(), ELI, (id) => sums[id] || null, { now: NOW });
   assert.deepStrictEqual(list.map((x) => x.r.id), ['12', '11', '13']);
