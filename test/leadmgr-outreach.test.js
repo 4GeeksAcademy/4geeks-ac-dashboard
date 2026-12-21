@@ -41,7 +41,7 @@ function setup({ mode = 'live', proposals, notes = [], rep = ELI } = {}) {
 }
 async function talk(m, slack, text = 'text him that the financing link is ready') {
   await m.runJob('agenda', { send: true, repKey: 'eli' });
-  const root = slack.sent.find((s) => /Nel W\./.test(s.text));
+  const root = slack.sent.find((s) => /Nel Wilson/.test(s.text));
   await m.inbound({ channel: root.channel, user: 'UELI', text, ts: '200.1', thread_ts: root.ts, immediate: true });
   await m.processDeal('11');
   return slack.sent.filter((s) => s.blocks);
