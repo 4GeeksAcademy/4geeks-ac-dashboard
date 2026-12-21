@@ -202,3 +202,39 @@ test('USA: synced rows from other pipelines are skipped; USA wins missing from t
   assert.equal(gap.sourceSystem, 'activecampaign');
   assert.equal(gap.converted, '2026-11-03');
 });
+
+test('prices: currency fields come in cents; CLP converts to USD; placeholder values are not prices', async () => {
+  const client = stubClient();
+  const base = client.listDealsWithCustomFields.bind(client);
+  client.listDealsWithCustomFields = async (f) => {
+    const r = await base(f);
+    if (f.group === '16') {
+      r.deals = [...r.deals,
+        { id: '60', group: '16', stage: '1024', status: '1', contact: '12', owner: '7', value: '10000', currency: 'eur', cdate: '2026-11-01', mdate: '2026-12-15' },
+        { id: '61', group: '16', stage: '1024', status: '1', contact: '12', owner: '7', value: '10000', currency: 'eur', cdate: '2026-11-02', mdate: '2026-12-16' }];
+      r.dealCustomFieldData = [...r.dealCustomFieldData,
+        { deal_id: '60', custom_field_id: '74', custom_field_date_value: '2026-12-15' },
+        { deal_id: '60', custom_field_id: '45', custom_field_currency_value: '380000', custom_field_currency_type: 'usd' },
+        { deal_id: '61', custom_field_id: '74', custom_field_date_value: '2026-12-16' }];
+    }
+    if (f.group === '67') {
+      r.deals = [...r.deals, { id: '70', group: '67', stage: '900', status: '1', contact: '13', owner: '8', value: '120000000', currency: 'clp', cdate: '2026-11-01', mdate: '2026-11-24' }];
+      r.dealCustomFieldData = [...r.dealCustomFieldData, { deal_id: '70', custom_field_id: '74', custom_field_date_value: '2026-11-24' }];
+    }
+    return r;
+  };
+  const enr = createEnrollments({
+    client,
+    getLookups: () => ({ usersById: users, stagesById: stages }),
+    getMainRecords: () => [],
+    getContactCaches: () => ({ contactsById: new Map([['11', { id: '11', email: 'a@b.com' }], ['12', { id: '12', email: 'c@d.com' }]]), fieldValuesById: new Map([['11', []], ['12', []]]) }),
+  });
+  await enr.refresh();
+  const byId = Object.fromEntries(enr.get().rows.map((r) => [r.id, r]));
+  assert.equal(byId['60'].price, 3800);
+  assert.equal(byId['60'].currency, 'EUR');
+  assert.equal(byId['61'].price, null); // the 100 placeholder is not a ticket
+  assert.equal(byId['70'].price, 1200000);
+  assert.equal(byId['70'].currency, 'CLP');
+  assert.ok(Math.abs(byId['70'].priceUsd - 1200000 / 920) < 1);
+});
