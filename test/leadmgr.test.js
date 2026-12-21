@@ -90,7 +90,7 @@ test('morning list posts one thread per lead and a rep reply becomes a proposal;
   await m.runJob('agenda', { send: true, repKey: 'eli' });
   const roots = slack.sent.filter((s) => s.channel === 'CELI' && !s.thread_ts);
   assert.equal(roots.length, 4); // header + 3 leads
-  const nel = roots.find((s) => /Nel W\./.test(s.text));
+  const nel = roots.find((s) => /Nel Wilson/.test(s.text));
   const res = await m.inbound({ channel: 'CELI', user: 'UELI', text: 'Talked to him, call booked Thu 3pm, sent the offer', ts: '200.1', thread_ts: nel.ts, immediate: true });
   assert.equal(res.handled, true);
   await m.processDeal('11');
@@ -120,7 +120,7 @@ test('shadow mode: everything goes to leadership, nothing is written', async () 
   await m.runJob('agenda', { send: true, repKey: 'eli' });
   assert.ok(slack.sent.every((s) => s.channel === 'CLEAD'));
   assert.match(slack.sent[0].text, /shadow → Eli/);
-  const root = slack.sent.find((s) => /Nel W\./.test(s.text));
+  const root = slack.sent.find((s) => /Nel Wilson/.test(s.text));
   await m.inbound({ channel: 'CLEAD', user: 'UBOSS', text: 'call booked thursday', ts: '9.1', thread_ts: root.ts, immediate: true });
   await m.processDeal('11');
   const prop = slack.sent.find((s) => s.blocks);
@@ -131,14 +131,14 @@ test('shadow mode: everything goes to leadership, nothing is written', async () 
 test('appointment: reminder 15 min before, "what happened" 30 min after', async () => {
   const { m, slack, setNow } = setup();
   await m.runJob('agenda', { send: true, repKey: 'eli' });
-  const nel = slack.sent.find((s) => /Nel W\./.test(s.text));
+  const nel = slack.sent.find((s) => /Nel Wilson/.test(s.text));
   await m.inbound({ channel: 'CELI', user: 'UELI', text: 'call Thursday 3pm', ts: '2', thread_ts: nel.ts, immediate: true });
   await m.processDeal('11');
   const appt = Date.parse('2026-12-17T20:00:00Z');
   setNow(appt - 10 * 60000); await m.runJob('triggers');
-  assert.ok(slack.sent.some((s) => s.thread_ts === nel.ts && /⏰ call with Nel at 3:00/.test(s.text)));
+  assert.ok(slack.sent.some((s) => s.thread_ts === nel.ts && /⏰ call with Nel Wilson at 3:00/.test(s.text)));
   setNow(appt + 31 * 60000); await m.runJob('triggers');
-  assert.ok(slack.sent.some((s) => s.thread_ts === nel.ts && /Did the call with Nel happen/.test(s.text)));
+  assert.ok(slack.sent.some((s) => s.thread_ts === nel.ts && /Did the call with Nel Wilson happen/.test(s.text)));
 });
 
 test('new assignment: first pass only remembers; then every new lead is announced with a first look', async () => {
@@ -154,13 +154,13 @@ test('new assignment: first pass only remembers; then every new lead is announce
   records.find((r) => r.id === '15').ownerId = '155';
   const out = await m.runJob('triggers');
   assert.equal(out.newAssigned, 3);
-  const ash = slack.sent.find((s) => /New lead assigned: Ashlee W\./.test(s.text));
+  const ash = slack.sent.find((s) => /New lead assigned: Ashlee Woods/.test(s.text));
   assert.equal(ash.channel, 'CNAT');
   assert.match(ash.text, /🟢 Looks promising — \*first look:\* 60% of 20 past leads from this campaign were scored Good\+ \(USA average 2\d%\)/);
   assert.match(ash.text, /Email engagement: High engagement/);
   assert.match(ash.text, /Not scored yet/);
-  assert.match(slack.sent.find((s) => /Scored One|Scored O\./.test(s.text)).text, /Scored \*Very Good\*/);
-  assert.ok(slack.sent.some((s) => s.channel === 'CELI' && /Other R\./.test(s.text)));
+  assert.match(slack.sent.find((s) => /Scored One/.test(s.text)).text, /Scored \*Very Good\*/);
+  assert.ok(slack.sent.some((s) => s.channel === 'CELI' && /Other Rep/.test(s.text)));
   // Nothing repeats.
   slack.sent.length = 0;
   await m.runJob('triggers');
@@ -189,7 +189,7 @@ test('questions outside a lead thread: leadership and reps get an answer from th
   const r = await m.inbound({ channel: 'CLEAD', user: 'UBOSS', text: 'can you give me USA leads updates?', ts: '50.1' });
   assert.equal(r.asked, true);
   assert.deepStrictEqual(asked[0].snapshot.reps.map((x) => x.rep), ['Eli', 'Natasha']);
-  assert.ok(asked[0].snapshot.reps[0].leads.some((l) => l.name === 'Nel W.' && /financing/.test(l.summary)));
+  assert.ok(asked[0].snapshot.reps[0].leads.some((l) => l.name === 'Nel Wilson' && /financing/.test(l.summary)));
   assert.equal(asked[0].asker, 'someone');
   const reply = slack.sent.find((s) => s.text === 'answer 1');
   assert.equal(reply.thread_ts, '50.1');
@@ -214,7 +214,7 @@ test('a rep asking a general question gets an answer about their own leads only'
 test('brief, check-in and recap read from the conversation state', async () => {
   const { m, slack, setNow } = setup();
   await m.runJob('agenda', { send: true, repKey: 'eli' });
-  const nel = slack.sent.find((s) => /Nel W\./.test(s.text));
+  const nel = slack.sent.find((s) => /Nel Wilson/.test(s.text));
   await m.inbound({ channel: 'CELI', user: 'UELI', text: 'sent the offer', ts: '3', thread_ts: nel.ts, immediate: true });
   const check = m.checkinText({ key: 'eli', name: 'Eli' });
   assert.match(check, /2 leads still need/);
@@ -222,5 +222,5 @@ test('brief, check-in and recap read from the conversation state', async () => {
   assert.match(m.recapText(), /\*Eli\*: 1\/3 leads updated/);
   setNow(NOW + 864e5); // next day
   assert.match(m.briefText(), /reply to 2 questions left open yesterday/);
-  assert.match(m.briefText(), /answer 1 lead waiting on us: Jarek A\./);
+  assert.match(m.briefText(), /answer 1 lead waiting on us: Jarek Adams/);
 });
