@@ -117,3 +117,29 @@ test('ask: answers from the saved report and the current open leads, with the hi
   assert.equal(seen.messages[seen.messages.length - 1].content, 'Who should Eli call first?');
   await assert.rejects(() => wr.ask({ week: '2026-12-07', question: '  ' }), /Write a question/);
 });
+
+test('Spain funnel: offers by campaign and minutes to first touch', async () => {
+  const recs = []; let id = 5000;
+  // Week of Dec 7: 40 Spain leads from two campaigns.
+  for (let i = 0; i < 40; i++) {
+    const created = new Date(Date.parse('2026-12-08T10:00:00Z') + (i % 5) * 864e5).toISOString();
+    const stage = i < 6 ? 'SOFT feedback -30% de que se inscriba (MQL)' : i < 8 ? 'super soft feedback - Oferta tirada' : i < 30 ? 'To Contact - Strong lead (clicked on apply)' : 'In Process';
+    recs.push({ id: id++, region: 'Spain', createdAt: created, date: created.slice(0, 10), campaign: i % 2 ? '111' : '222', stage, bucket: 'Active / Other', assignTo: 'Pablo' });
+  }
+  const first = new Map(recs.map((r, i) => [String(r.id), i < 10 ? new Date(Date.parse(r.createdAt) + 3 * 60000).toISOString() : i < 30 ? new Date(Date.parse(r.createdAt) + 3 * 3600000).toISOString() : null]));
+  const intel = { leadSummary: () => null, insights: () => null, firstTouchAt: (id) => first.get(String(id)), hasRead: () => true };
+  const rep = createWeeklyReport({ store: memStore(), getRecords: () => recs, intel, log: quiet, now: () => NOW });
+  const out = await rep.build('2026-12-07');
+  const sf = out.spainFunnel;
+  assert.equal(sf.total, 40);
+  assert.equal(sf.offers, 6); // super soft does not count
+  assert.equal(sf.notReached, 22);
+  assert.equal(sf.campaigns.length, 2);
+  assert.equal(sf.firstTouch.week.read, 40);
+  assert.equal(sf.firstTouch.week.within5, 25);
+  assert.equal(sf.firstTouch.week.untouched, 10);
+  assert.ok(out.findings.fix.some((x) => x.region === 'Spain' && /within 5 minutes/.test(x.text)));
+  assert.ok(out.findings.fix.some((x) => x.region === 'Spain' && /To Contact/.test(x.text)) === false || sf.total >= 50);
+  const html = rep.pageHtml ? rep.pageHtml(out) : '';
+  if (html) assert.ok(html.includes('Spain: offers by campaign'));
+});
